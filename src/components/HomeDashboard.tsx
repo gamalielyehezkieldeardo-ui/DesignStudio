@@ -879,12 +879,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     onClick={openCustomSizeOrUpgrade}
                     className="group p-4 bg-white border border-slate-200 hover:border-indigo-500 rounded-xl text-left transition-colors flex flex-col justify-between gap-4"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                         <Ruler className="w-5 h-5" />
                       </div>
                       {!canIntermediate && (
-                        <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                        <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded flex items-center gap-0.5 whitespace-nowrap">
                           <Lock className="w-2.5 h-2.5 shrink-0" />
                           <span>Intermediate</span>
                         </span>

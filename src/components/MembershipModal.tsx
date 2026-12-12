@@ -176,7 +176,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="w-[95vw] max-w-4xl max-h-[90vh] overflow-y-auto ds-scroll bg-white rounded-xl border border-slate-200 shadow-2xl">
+      <div className="w-[95vw] max-w-2xl lg:max-w-5xl max-h-[90vh] overflow-y-auto ds-scroll bg-white rounded-xl border border-slate-200 shadow-2xl">
         {/* Sticky Header */}
         <div className="sticky top-0 z-10 bg-white px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -216,7 +216,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-4 sm:p-6 space-y-5">
+        <div className="p-3.5 sm:p-6 space-y-5">
           {featureNotice && step === 'select' && (
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 flex items-start gap-2.5 text-xs text-indigo-900">
               <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
@@ -235,7 +235,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5">
                 {PLANS.map((plan) => {
                   const isCurrent = membership.tier === plan.id;
                   const isPending =
@@ -308,16 +308,14 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleSelectPaidTier(plan.id as PaidTier)}
-                              className={`w-full min-h-[40px] py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors text-center leading-snug flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 ${
+                              className={`w-full min-h-[42px] py-2.5 px-3 sm:px-4 rounded-lg text-xs font-semibold transition-colors text-center flex items-center justify-center gap-1 whitespace-nowrap ${
                                 isPro
                                   ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
                                   : 'bg-slate-900 hover:bg-slate-800 text-white'
                               }`}
                             >
                               <span>{actionLabel}</span>
-                              <span className="whitespace-nowrap opacity-90">
-                                ({plan.priceAmount}/mo)
-                              </span>
+                              <span className="opacity-90">({plan.priceAmount}/mo)</span>
                             </button>
                           </>
                         ) : (

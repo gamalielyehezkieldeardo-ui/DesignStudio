@@ -202,10 +202,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <Presentation className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                  <div className="text-xs font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
                     <span>PowerPoint (.pptx)</span>
                     {!canIntermediate && (
-                      <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                      <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded whitespace-nowrap">
                         Intermediate $50/mo
                       </span>
                     )}
