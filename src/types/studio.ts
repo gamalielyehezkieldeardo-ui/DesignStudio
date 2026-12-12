@@ -406,3 +406,13 @@ export const DEFAULT_FILTERS: ImageFilters = {
   grayscale: 0,
   sepia: 0,
 };
+
+export type MembershipTier = 'starter' | 'intermediate' | 'pro';
+
+export interface MembershipState {
+  tier: MembershipTier;
+  pendingTier: Exclude<MembershipTier, 'starter'> | null;
+  paymentSubmittedAt: number | null;
+  activatedAt: number | null;
+}
+

@@ -8,6 +8,7 @@ import {
   Folder,
   ImageElement,
   ImageFrameShape,
+  MembershipState,
   PageData,
   Project,
   ProjectType,
@@ -18,7 +19,7 @@ import {
   VideoElement,
 } from './types/studio';
 import { cloneDocBlocks, clonePages, uid } from './data/templates';
-import { loadWorkspace, saveWorkspace } from './utils/storage';
+import { DEFAULT_MEMBERSHIP, loadWorkspace, saveWorkspace } from './utils/storage';
 import { loadAllStudioFonts, loadGoogleFont } from './utils/googleFonts';
 import { generateSampleVideoClip, getCachedSampleVideo } from './utils/sampleVideo';
 import { HomeDashboard } from './components/HomeDashboard';
@@ -44,6 +45,7 @@ export default function App() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [brandKits, setBrandKits] = useState<BrandKit[]>([]);
   const [uploads, setUploads] = useState<UploadedAsset[]>([]);
+  const [membership, setMembership] = useState<MembershipState>({ ...DEFAULT_MEMBERSHIP });
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activePageIndex, setActivePageIndex] = useState(0);
@@ -96,6 +98,7 @@ export default function App() {
       setFolders(ws.folders);
       setBrandKits(ws.brandKits);
       setUploads(cleanUploads);
+      setMembership(ws.membership || { ...DEFAULT_MEMBERSHIP });
       setLoaded(true);
 
       generateSampleVideoClip(3).then(({ src, duration }) => {
@@ -150,10 +153,11 @@ export default function App() {
         folders,
         brandKits,
         uploads: uploads.filter((u) => u.id !== 'sample-motion-video'),
+        membership,
       });
     }, 350);
     return () => clearTimeout(timer);
-  }, [loaded, projects, folders, brandKits, uploads]);
+  }, [loaded, projects, folders, brandKits, uploads, membership]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || null,
@@ -1008,6 +1012,8 @@ export default function App() {
         folders={folders}
         brandKits={brandKits}
         uploads={uploads}
+        membership={membership}
+        onUpdateMembership={setMembership}
         onOpenProject={openProject}
         onCreateBlank={createBlankProject}
         onCreateFromTemplate={createFromTemplate}

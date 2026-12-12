@@ -1,15 +1,23 @@
-import { BrandKit, Folder, Project, UploadedAsset } from '../types/studio';
+import { BrandKit, Folder, MembershipState, Project, UploadedAsset } from '../types/studio';
 import { createSeedProjects, DEFAULT_BRAND_KITS, SAMPLE_MEDIA } from '../data/templates';
 
 const DB_NAME = 'DesignStudioDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'workspace';
 
+export const DEFAULT_MEMBERSHIP: MembershipState = {
+  tier: 'starter',
+  pendingTier: null,
+  paymentSubmittedAt: null,
+  activatedAt: null,
+};
+
 export interface StudioWorkspaceData {
   projects: Project[];
   folders: Folder[];
   brandKits: BrandKit[];
   uploads: UploadedAsset[];
+  membership?: MembershipState;
 }
 
 const FALLBACK_KEY = 'designstudio_workspace_v1';
@@ -42,6 +50,7 @@ export function getDefaultWorkspace(): StudioWorkspaceData {
     ],
     brandKits: DEFAULT_BRAND_KITS,
     uploads: SAMPLE_MEDIA,
+    membership: { ...DEFAULT_MEMBERSHIP },
   };
 }
 
@@ -62,6 +71,7 @@ export async function loadWorkspace(): Promise<StudioWorkspaceData> {
           folders: data.folders || [],
           brandKits: data.brandKits?.length ? data.brandKits : DEFAULT_BRAND_KITS,
           uploads: data.uploads?.length ? data.uploads : SAMPLE_MEDIA,
+          membership: data.membership || { ...DEFAULT_MEMBERSHIP },
         };
       }
     } catch {
@@ -74,7 +84,10 @@ export async function loadWorkspace(): Promise<StudioWorkspaceData> {
     if (raw) {
       const parsed = JSON.parse(raw) as StudioWorkspaceData;
       if (parsed && Array.isArray(parsed.projects)) {
-        return parsed;
+        return {
+          ...parsed,
+          membership: parsed.membership || { ...DEFAULT_MEMBERSHIP },
+        };
       }
     }
   } catch {

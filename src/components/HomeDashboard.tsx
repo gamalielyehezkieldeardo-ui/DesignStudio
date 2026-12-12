@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Copy,
+  Crown,
   FileText,
   Film,
   Folder as FolderIcon,
@@ -31,6 +32,7 @@ import {
   DEFAULT_FILTERS,
   Folder,
   ImageFrameShape,
+  MembershipState,
   Project,
   ProjectType,
   TemplateDefinition,
@@ -40,6 +42,7 @@ import {
 import { TEMPLATES, uid } from '../data/templates';
 import { STUDIO_FONTS, loadGoogleFont } from '../utils/googleFonts';
 import { CustomSizeModal } from './CustomSizeModal';
+import { MembershipModal } from './MembershipModal';
 
 export type HomeSection = 'home' | 'projects' | 'templates' | 'brand' | 'mockups' | 'trash';
 
@@ -48,6 +51,8 @@ interface HomeDashboardProps {
   folders: Folder[];
   brandKits: BrandKit[];
   uploads: UploadedAsset[];
+  membership: MembershipState;
+  onUpdateMembership: (next: MembershipState) => void;
   onOpenProject: (id: string) => void;
   onCreateBlank: (opts: {
     title: string;
@@ -110,6 +115,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   folders,
   brandKits,
   uploads,
+  membership,
+  onUpdateMembership,
   onOpenProject,
   onCreateBlank,
   onCreateFromTemplate,
@@ -131,6 +138,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [membershipModalOpen, setMembershipModalOpen] = useState(false);
   const [activePresetMenu, setActivePresetMenu] = useState<'social' | 'video' | 'print' | null>(null);
   const [tplCategoryFilter, setTplCategoryFilter] = useState<string>('All');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -300,7 +308,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
       {/* Left Home Sidebar (Slide-over Drawer on Mobile, Static Rail on Desktop) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[260px] bg-white border-r border-slate-200 flex flex-col justify-between p-4 transition-transform duration-200 md:static md:w-[248px] md:translate-x-0 md:shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-[260px] bg-white border-r border-slate-200 flex flex-col justify-between p-4 overflow-y-auto ds-scroll transition-transform duration-200 md:static md:w-[248px] md:translate-x-0 md:shrink-0 ${
           mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >
@@ -406,10 +414,67 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setMembershipModalOpen(true);
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100/80 transition-colors whitespace-nowrap mt-1"
+            >
+              <span className="flex items-center gap-3">
+                <Crown className="w-4 h-4 shrink-0 text-indigo-600" />
+                <span>Membership</span>
+              </span>
+              <span className="text-[11px] font-semibold text-indigo-600">
+                {membership.tier === 'pro'
+                  ? '$100'
+                  : membership.tier === 'intermediate'
+                    ? '$50'
+                    : '$0'}
+              </span>
+            </button>
           </nav>
         </div>
 
-        <div className="pt-4 border-t border-slate-200 px-2">
+        <div className="pt-4 border-t border-slate-200 px-2 space-y-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-500">Plan</span>
+              <span className="font-semibold text-slate-900">
+                {membership.tier === 'pro'
+                  ? 'Pro ($100)'
+                  : membership.tier === 'intermediate'
+                    ? 'Intermediate ($50)'
+                    : 'Starter ($0)'}
+              </span>
+            </div>
+            {membership.tier !== 'pro' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setMembershipModalOpen(true);
+                }}
+                className="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Crown className="w-3.5 h-3.5 shrink-0" />
+                <span>{membership.tier === 'starter' ? 'Membership' : 'Upgrade Plan'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setMembershipModalOpen(true);
+                }}
+                className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium rounded-lg flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Crown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span>Membership</span>
+              </button>
+            )}
+          </div>
           <div className="text-xs text-slate-500 tabular-nums">
             {projects.filter((p) => !p.trashed).length} active projects · Local storage ready
           </div>
@@ -440,12 +505,36 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-2 md:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0">
+            {membership.tier === 'starter' ? (
+              <button
+                type="button"
+                onClick={() => setMembershipModalOpen(true)}
+                className="inline-flex px-2.5 sm:px-3.5 md:px-4 py-2 text-[11px] sm:text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-lg whitespace-nowrap items-center gap-1.5 shrink-0"
+              >
+                <Crown className="w-3.5 h-3.5 shrink-0" />
+                <span>Membership</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setMembershipModalOpen(true)}
+                className="inline-flex px-2.5 sm:px-3.5 md:px-4 py-2 text-[11px] sm:text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap items-center gap-1.5 shrink-0"
+              >
+                <Crown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="hidden sm:inline">
+                  {membership.tier === 'pro' ? 'Pro Member' : 'Intermediate Member'}
+                </span>
+                <span className="sm:hidden">
+                  {membership.tier === 'pro' ? 'Pro' : 'Interm.'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setCustomModalOpen(true)}
-              className="px-3 md:px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg whitespace-nowrap flex items-center gap-1.5 shrink-0"
+              className="px-2.5 sm:px-3 md:px-4 py-2 text-[11px] sm:text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg whitespace-nowrap flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5 sm:hidden" />
               <span>Custom Size</span>
@@ -492,6 +581,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   >
                     Custom Dimensions
                   </button>
+                  {membership.tier === 'starter' && (
+                    <button
+                      type="button"
+                      onClick={() => setMembershipModalOpen(true)}
+                      className="px-4 py-2.5 text-xs sm:text-sm font-medium bg-slate-800 border border-slate-700 text-white hover:bg-slate-700 rounded-lg whitespace-nowrap flex items-center gap-1.5"
+                    >
+                      <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>Membership</span>
+                    </button>
+                  )}
                 </div>
               </section>
 
@@ -1450,6 +1549,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             unit,
           })
         }
+      />
+
+      <MembershipModal
+        open={membershipModalOpen}
+        membership={membership}
+        onClose={() => setMembershipModalOpen(false)}
+        onUpdateMembership={onUpdateMembership}
       />
     </div>
   );
