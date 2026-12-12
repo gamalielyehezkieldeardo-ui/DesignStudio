@@ -41,7 +41,7 @@ import { TEMPLATES, uid } from '../data/templates';
 import { STUDIO_FONTS, loadGoogleFont } from '../utils/googleFonts';
 import { CustomSizeModal } from './CustomSizeModal';
 
-export type HomeSection = 'home' | 'projects' | 'templates' | 'brand' | 'mockups';
+export type HomeSection = 'home' | 'projects' | 'templates' | 'brand' | 'mockups' | 'trash';
 
 interface HomeDashboardProps {
   projects: Project[];
@@ -332,17 +332,36 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setMobileNavOpen(false);
-              setCustomModalOpen(true);
-            }}
-            className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            Create Design
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setCustomModalOpen(true);
+              }}
+              className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Create Design
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                onCreateBlank({
+                  title: 'Untitled Presentation',
+                  type: 'presentation',
+                  categoryLabel: 'Presentation (16:9)',
+                  width: 1920,
+                  height: 1080,
+                });
+              }}
+              className="w-full py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+            >
+              <Presentation className="w-4 h-4 text-amber-600" />
+              New Deck
+            </button>
+          </div>
 
           <nav className="space-y-1">
             {(
@@ -352,15 +371,28 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 ['templates', 'Templates Gallery', LayoutGrid],
                 ['brand', 'Brand Kit', Palette],
                 ['mockups', 'Mockup Studio', Monitor],
+                ['trash', 'Trash', Trash2],
               ] as [HomeSection, string, React.ElementType][]
             ).map(([id, label, Icon]) => {
-              const active = section === id;
+              const active =
+                section === id ||
+                (section === 'projects' && id === 'projects' && typeFilter !== 'trash') ||
+                (id === 'trash' && typeFilter === 'trash');
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => {
-                    setSection(id);
+                    if (id === 'trash') {
+                      setSection('projects');
+                      setTypeFilter('trash');
+                      setFolderFilter('all');
+                    } else if (id === 'projects') {
+                      setSection('projects');
+                      setTypeFilter('all');
+                    } else {
+                      setSection(id);
+                    }
                     setMobileNavOpen(false);
                   }}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
@@ -409,21 +441,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 md:gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() =>
-                onCreateBlank({
-                  title: 'Untitled Presentation',
-                  type: 'presentation',
-                  categoryLabel: 'Presentation (16:9)',
-                  width: 1920,
-                  height: 1080,
-                })
-              }
-              className="hidden sm:inline-flex px-3.5 md:px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap"
-            >
-              New Deck
-            </button>
+
             <button
               type="button"
               onClick={() => setCustomModalOpen(true)}
@@ -723,7 +741,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
                     {activeProjects.slice(0, 8).map((p) => (
                       <div
                         key={p.id}
@@ -859,6 +877,26 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 </div>
               </div>
 
+              {typeFilter === 'trash' && activeProjects.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-rose-50/70 border border-rose-200 rounded-xl px-4 py-2.5">
+                  <span className="text-xs font-medium text-rose-800">
+                    {activeProjects.length} {activeProjects.length === 1 ? 'project' : 'projects'} in Trash
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('Are you sure you want to permanently delete all items in trash?')) {
+                        activeProjects.forEach((p) => onDeletePermanent(p.id));
+                      }
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-rose-700 bg-white hover:bg-rose-100 border border-rose-200 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Empty Trash</span>
+                  </button>
+                </div>
+              )}
+
               {activeProjects.length === 0 ? (
                 <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
                   <p className="text-sm font-medium text-slate-900">
@@ -871,7 +909,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
                   {activeProjects.map((p) => (
                     <div
                       key={p.id}
@@ -880,11 +918,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => !p.trashed && onOpenProject(p.id)}
-                        className="h-40 w-full bg-slate-100 border-b border-slate-200 overflow-hidden"
+                        className="h-40 w-full bg-slate-100 border-b border-slate-200 overflow-hidden shrink-0"
                       >
                         {renderProjectThumbnail(p)}
                       </button>
-                      <div className="p-3.5 space-y-2.5">
+                      <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                        <div className="space-y-1.5">
                         {editingId === p.id ? (
                           <form
                             onSubmit={(e) => {
@@ -928,45 +967,49 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           </div>
                         )}
 
-                        <div className="text-xs text-slate-500 tabular-nums">
+                        <div className="text-xs text-slate-500 tabular-nums truncate">
                           {p.categoryLabel} · {p.width}×{p.height} {p.unit}
                         </div>
+                        </div>
 
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
-                          <select
-                            value={p.folderId || ''}
-                            onChange={(e) => onMoveToFolder(p.id, e.target.value || null)}
-                            className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 max-w-[130px]"
-                          >
-                            <option value="">No Folder</option>
-                            {folders.map((f) => (
-                              <option key={f.id} value={f.id}>
-                                {f.name}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                          {p.trashed ? (
+                            <div className="grid grid-cols-2 gap-2 w-full">
+                              <button
+                                type="button"
+                                onClick={() => onTrashProject(p.id, false)}
+                                className="min-w-0 h-9 px-2.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors shadow-xs"
+                                title="Restore project"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">Restore</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeletePermanent(p.id)}
+                                className="min-w-0 h-9 px-2.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors shadow-xs"
+                                title="Delete permanently"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">Delete</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <select
+                                value={p.folderId || ''}
+                                onChange={(e) => onMoveToFolder(p.id, e.target.value || null)}
+                                className="min-w-0 flex-1 max-w-[140px] text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1"
+                              >
+                                <option value="">No Folder</option>
+                                {folders.map((f) => (
+                                  <option key={f.id} value={f.id}>
+                                    {f.name}
+                                  </option>
+                                ))}
+                              </select>
 
-                          <div className="flex items-center gap-1">
-                            {p.trashed ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => onTrashProject(p.id, false)}
-                                  className="px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded flex items-center gap-1"
-                                >
-                                  <RotateCcw className="w-3 h-3" />
-                                  Restore
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onDeletePermanent(p.id)}
-                                  className="px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded"
-                                >
-                                  Delete
-                                </button>
-                              </>
-                            ) : (
-                              <>
+                              <div className="flex items-center gap-1.5 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => onDuplicateProject(p.id)}
@@ -983,9 +1026,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
-                              </>
-                            )}
-                          </div>
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1023,7 +1066,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
                 {filteredTemplates.map((tpl) => {
                   const firstImg = tpl.pages[0]?.elements.find((e) => e.type === 'image') as
                     | { src: string }
