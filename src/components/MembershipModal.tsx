@@ -246,7 +246,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                     plan.id !== 'starter' &&
                     !(membership.tier === 'pro' && plan.id === 'intermediate');
 
-                  const buttonLabel = isCurrent
+                  const actionLabel = isCurrent
                     ? `Renew ${plan.name}`
                     : isPending
                       ? `Continue ${plan.name}`
@@ -308,13 +308,16 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleSelectPaidTier(plan.id as PaidTier)}
-                              className={`w-full min-h-[40px] py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors text-center leading-snug flex items-center justify-center ${
+                              className={`w-full min-h-[40px] py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors text-center leading-snug flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 ${
                                 isPro
                                   ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
                                   : 'bg-slate-900 hover:bg-slate-800 text-white'
                               }`}
                             >
-                              {buttonLabel}
+                              <span>{actionLabel}</span>
+                              <span className="whitespace-nowrap opacity-90">
+                                ({plan.priceAmount}/mo)
+                              </span>
                             </button>
                           </>
                         ) : (
