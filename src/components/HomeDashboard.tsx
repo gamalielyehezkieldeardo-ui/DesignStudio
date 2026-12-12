@@ -486,8 +486,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="pt-4 border-t border-slate-200 px-2 space-y-3">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs gap-2">
-              <span className="text-slate-500">Plan</span>
-              <span className="font-semibold text-slate-900 truncate">
+              <span className="text-slate-500 shrink-0">Plan</span>
+              <span className="font-semibold text-slate-900 text-right">
                 {membership.tier === 'pro'
                   ? 'Pro ($100/mo)'
                   : membership.tier === 'intermediate'
@@ -577,7 +577,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   {membership.tier === 'pro' ? 'Pro ($100/mo)' : 'Intermediate ($50/mo)'}
                 </span>
                 <span className="sm:hidden">
-                  {membership.tier === 'pro' ? 'Pro' : 'Interm.'}
+                  {membership.tier === 'pro' ? 'Pro' : 'Intermediate'}
                 </span>
               </button>
             )}
@@ -885,8 +885,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       </div>
                       {!canIntermediate && (
                         <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                          <Lock className="w-2.5 h-2.5" />
-                          Interm.
+                          <Lock className="w-2.5 h-2.5 shrink-0" />
+                          <span>Intermediate</span>
                         </span>
                       )}
                     </div>

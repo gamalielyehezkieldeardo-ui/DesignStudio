@@ -176,7 +176,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto ds-scroll bg-white rounded-xl border border-slate-200 shadow-2xl">
+      <div className="w-[95vw] max-w-4xl max-h-[90vh] overflow-y-auto ds-scroll bg-white rounded-xl border border-slate-200 shadow-2xl">
         {/* Sticky Header */}
         <div className="sticky top-0 z-10 bg-white px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -235,7 +235,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {PLANS.map((plan) => {
                   const isCurrent = membership.tier === plan.id;
                   const isPending =
@@ -247,15 +247,15 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                     !(membership.tier === 'pro' && plan.id === 'intermediate');
 
                   const buttonLabel = isCurrent
-                    ? `Renew ${plan.name} (${plan.priceAmount}/mo)`
+                    ? `Renew ${plan.name}`
                     : isPending
                       ? `Continue ${plan.name}`
-                      : `Choose ${plan.name} (${plan.priceAmount}/mo)`;
+                      : `Choose ${plan.name}`;
 
                   return (
                     <div
                       key={plan.id}
-                      className={`rounded-xl border p-4 flex flex-col justify-between gap-4 transition-colors ${
+                      className={`rounded-xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors min-w-0 ${
                         isHighlighted
                           ? 'border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/30'
                           : isCurrent
@@ -267,9 +267,9 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                     >
                       <div className="space-y-3">
                         <div>
-                          <div className="flex items-baseline justify-between gap-2">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                             <span className="text-sm font-bold text-slate-900">{plan.name}</span>
-                            <div className="text-right tabular-nums">
+                            <div className="text-right tabular-nums whitespace-nowrap shrink-0">
                               <span className="text-lg font-display font-bold text-slate-900">
                                 {plan.priceAmount}
                               </span>
@@ -295,7 +295,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
                       <div className="space-y-1.5">
                         {plan.id === 'starter' ? (
-                          <div className="w-full py-2 px-3 rounded-lg bg-slate-200/70 text-slate-700 text-xs font-semibold text-center">
+                          <div className="w-full py-2.5 px-3 rounded-lg bg-slate-200/70 text-slate-700 text-xs font-semibold text-center">
                             {isCurrent ? 'Current Plan' : 'Base Plan'}
                           </div>
                         ) : canSelect ? (
@@ -308,7 +308,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleSelectPaidTier(plan.id as PaidTier)}
-                              className={`w-full py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                              className={`w-full min-h-[40px] py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors text-center leading-snug flex items-center justify-center ${
                                 isPro
                                   ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
                                   : 'bg-slate-900 hover:bg-slate-800 text-white'
@@ -318,7 +318,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                             </button>
                           </>
                         ) : (
-                          <div className="w-full py-2 px-3 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium text-center">
+                          <div className="w-full py-2.5 px-3 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium text-center">
                             Included in {currentPlan.name}
                           </div>
                         )}
