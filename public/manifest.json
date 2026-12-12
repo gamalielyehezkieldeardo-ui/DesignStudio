@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "DesignStudio",
+  "short_name": "DesignStudio",
+  "description": "Professional browser-based visual communication, graphic design, document, presentation, whiteboard, and video editor.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

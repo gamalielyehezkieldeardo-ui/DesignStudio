@@ -134,6 +134,41 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [activePresetMenu, setActivePresetMenu] = useState<'social' | 'video' | 'print' | null>(null);
   const [tplCategoryFilter, setTplCategoryFilter] = useState<string>('All');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  React.useEffect(() => {
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    const handleInstalled = () => {
+      setIsInstalled(true);
+      setDeferredPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    if (window.matchMedia('(display-mode: standalone)').matches) {
+      setIsInstalled(true);
+    }
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) {
+      window.alert('To install, open your browser menu and select "Install App" or "Add to Home Screen".');
+      return;
+    }
+    await deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setIsInstalled(true);
+      setDeferredPrompt(null);
+    }
+  };
 
   // Brand kit state
   const [newHex, setNewHex] = useState('#2563EB');
@@ -271,14 +306,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       >
         <div className="space-y-6">
           <div className="flex items-center justify-between px-2 pt-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-display font-bold text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setSection('home');
+                setMobileNavOpen(false);
+              }}
+              className="flex items-center gap-2.5 text-left group hover:opacity-95 transition-opacity"
+              title="Go to Home"
+            >
+              <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-display font-bold text-sm shadow-xs">
                 DS
               </div>
               <span className="text-lg font-display font-bold tracking-tight text-slate-900 whitespace-nowrap">
                 DesignStudio
               </span>
-            </div>
+            </button>
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
@@ -384,11 +427,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <button
               type="button"
               onClick={() => setCustomModalOpen(true)}
-              className="px-3 md:px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg whitespace-nowrap flex items-center gap-1.5"
+              className="px-3 md:px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg whitespace-nowrap flex items-center gap-1.5 shrink-0"
             >
               <Plus className="w-3.5 h-3.5 sm:hidden" />
               <span>Custom Size</span>
             </button>
+            {deferredPrompt && !isInstalled && (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="px-3 md:px-4 py-2 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg whitespace-nowrap flex items-center gap-1.5 shrink-0 shadow-xs"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Install App</span>
+                <span className="sm:hidden">Install</span>
+              </button>
+            )}
           </div>
         </header>
 
