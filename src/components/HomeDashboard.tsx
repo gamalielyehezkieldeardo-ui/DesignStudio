@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  Lock,
   Menu,
   Monitor,
   Palette,
@@ -33,6 +34,7 @@ import {
   Folder,
   ImageFrameShape,
   MembershipState,
+  MembershipTier,
   Project,
   ProjectType,
   TemplateDefinition,
@@ -42,7 +44,13 @@ import {
 import { TEMPLATES, uid } from '../data/templates';
 import { STUDIO_FONTS, loadGoogleFont } from '../utils/googleFonts';
 import { CustomSizeModal } from './CustomSizeModal';
-import { MembershipModal } from './MembershipModal';
+import {
+  formatShortDate,
+  getMembershipExpiry,
+  getRemainingDays,
+  getRequiredTierForTemplate,
+  hasTierAccess,
+} from '../utils/membership';
 
 export type HomeSection = 'home' | 'projects' | 'templates' | 'brand' | 'mockups' | 'trash';
 
@@ -52,7 +60,7 @@ interface HomeDashboardProps {
   brandKits: BrandKit[];
   uploads: UploadedAsset[];
   membership: MembershipState;
-  onUpdateMembership: (next: MembershipState) => void;
+  onOpenMembership: (notice?: string, suggestedTier?: Exclude<MembershipTier, 'starter'>) => void;
   onOpenProject: (id: string) => void;
   onCreateBlank: (opts: {
     title: string;
@@ -116,7 +124,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   brandKits,
   uploads,
   membership,
-  onUpdateMembership,
+  onOpenMembership,
   onOpenProject,
   onCreateBlank,
   onCreateFromTemplate,
@@ -130,6 +138,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onAddUpload,
   onCreateMockupProject,
 }) => {
+  const canIntermediate = hasTierAccess(membership.tier, 'intermediate');
+  const canPro = hasTierAccess(membership.tier, 'pro');
   const [section, setSection] = useState<HomeSection>('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | ProjectType | 'trash'>('all');
@@ -138,12 +148,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [membershipModalOpen, setMembershipModalOpen] = useState(false);
   const [activePresetMenu, setActivePresetMenu] = useState<'social' | 'video' | 'print' | null>(null);
   const [tplCategoryFilter, setTplCategoryFilter] = useState<string>('All');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [selectedBrandId, setSelectedBrandId] = useState<string>(brandKits[0]?.id || '');
 
   React.useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
@@ -209,7 +219,33 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     [tplCategoryFilter, searchQuery]
   );
 
-  const activeBrand = brandKits[0];
+  const visibleBrandKits = canPro ? brandKits : brandKits.slice(0, 1);
+  const activeBrand =
+    visibleBrandKits.find((b) => b.id === selectedBrandId) || visibleBrandKits[0] || brandKits[0];
+  const membershipExpiry = getMembershipExpiry(membership);
+  const remainingDays = getRemainingDays(membership);
+
+  const openCustomSizeOrUpgrade = () => {
+    if (!canIntermediate) {
+      onOpenMembership(
+        'Custom dimensions (px, in, mm, cm) require Intermediate ($50/month) or Pro ($100/month).',
+        'intermediate'
+      );
+      return;
+    }
+    setCustomModalOpen(true);
+  };
+
+  const handleOpenProjectGuarded = (p: Project) => {
+    if (p.type === 'video' && !canPro) {
+      onOpenMembership(
+        'HD video timeline editor & video projects require Pro ($100/month).',
+        'pro'
+      );
+      return;
+    }
+    onOpenProject(p.id);
+  };
 
   const handleUploadLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -345,7 +381,17 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               type="button"
               onClick={() => {
                 setMobileNavOpen(false);
-                setCustomModalOpen(true);
+                if (canIntermediate) {
+                  setCustomModalOpen(true);
+                } else {
+                  onCreateBlank({
+                    title: 'Untitled Design',
+                    type: 'design',
+                    categoryLabel: 'Canvas (1080×1080)',
+                    width: 1080,
+                    height: 1080,
+                  });
+                }
               }}
               className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
@@ -418,7 +464,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               type="button"
               onClick={() => {
                 setMobileNavOpen(false);
-                setMembershipModalOpen(true);
+                onOpenMembership();
               }}
               className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100/80 transition-colors whitespace-nowrap mt-1"
             >
@@ -428,10 +474,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </span>
               <span className="text-[11px] font-semibold text-indigo-600">
                 {membership.tier === 'pro'
-                  ? '$100'
+                  ? '$100/mo'
                   : membership.tier === 'intermediate'
-                    ? '$50'
-                    : '$0'}
+                    ? '$50/mo'
+                    : '$0/mo'}
               </span>
             </button>
           </nav>
@@ -439,22 +485,27 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
         <div className="pt-4 border-t border-slate-200 px-2 space-y-3">
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-xs gap-2">
               <span className="text-slate-500">Plan</span>
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-slate-900 truncate">
                 {membership.tier === 'pro'
-                  ? 'Pro ($100)'
+                  ? 'Pro ($100/mo)'
                   : membership.tier === 'intermediate'
-                    ? 'Intermediate ($50)'
-                    : 'Starter ($0)'}
+                    ? 'Intermediate ($50/mo)'
+                    : 'Starter ($0/mo)'}
               </span>
             </div>
+            {membership.tier !== 'starter' && membershipExpiry && (
+              <div className="text-[11px] text-emerald-700 font-medium">
+                Renews {formatShortDate(membershipExpiry)} ({remainingDays}d left)
+              </div>
+            )}
             {membership.tier !== 'pro' ? (
               <button
                 type="button"
                 onClick={() => {
                   setMobileNavOpen(false);
-                  setMembershipModalOpen(true);
+                  onOpenMembership();
                 }}
                 className="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
@@ -466,7 +517,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 type="button"
                 onClick={() => {
                   setMobileNavOpen(false);
-                  setMembershipModalOpen(true);
+                  onOpenMembership();
                 }}
                 className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium rounded-lg flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
@@ -509,7 +560,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             {membership.tier === 'starter' ? (
               <button
                 type="button"
-                onClick={() => setMembershipModalOpen(true)}
+                onClick={() => onOpenMembership()}
                 className="inline-flex px-2.5 sm:px-3.5 md:px-4 py-2 text-[11px] sm:text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-lg whitespace-nowrap items-center gap-1.5 shrink-0"
               >
                 <Crown className="w-3.5 h-3.5 shrink-0" />
@@ -518,12 +569,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={() => setMembershipModalOpen(true)}
+                onClick={() => onOpenMembership()}
                 className="inline-flex px-2.5 sm:px-3.5 md:px-4 py-2 text-[11px] sm:text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap items-center gap-1.5 shrink-0"
               >
                 <Crown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span className="hidden sm:inline">
-                  {membership.tier === 'pro' ? 'Pro Member' : 'Intermediate Member'}
+                  {membership.tier === 'pro' ? 'Pro ($100/mo)' : 'Intermediate ($50/mo)'}
                 </span>
                 <span className="sm:hidden">
                   {membership.tier === 'pro' ? 'Pro' : 'Interm.'}
@@ -533,10 +584,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
             <button
               type="button"
-              onClick={() => setCustomModalOpen(true)}
+              onClick={openCustomSizeOrUpgrade}
               className="px-2.5 sm:px-3 md:px-4 py-2 text-[11px] sm:text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg whitespace-nowrap flex items-center gap-1 shrink-0"
             >
-              <Plus className="w-3.5 h-3.5 sm:hidden" />
+              {!canIntermediate ? (
+                <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+              ) : (
+                <Plus className="w-3.5 h-3.5 sm:hidden" />
+              )}
               <span>Custom Size</span>
             </button>
             {deferredPrompt && !isInstalled && (
@@ -576,15 +631,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCustomModalOpen(true)}
-                    className="px-4 py-2.5 text-xs sm:text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-500 rounded-lg whitespace-nowrap"
+                    onClick={openCustomSizeOrUpgrade}
+                    className="px-4 py-2.5 text-xs sm:text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-500 rounded-lg whitespace-nowrap flex items-center gap-1.5"
                   >
-                    Custom Dimensions
+                    {!canIntermediate && <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+                    <span>Custom Dimensions</span>
                   </button>
                   {membership.tier === 'starter' && (
                     <button
                       type="button"
-                      onClick={() => setMembershipModalOpen(true)}
+                      onClick={() => onOpenMembership()}
                       className="px-4 py-2.5 text-xs sm:text-sm font-medium bg-slate-800 border border-slate-700 text-white hover:bg-slate-700 rounded-lg whitespace-nowrap flex items-center gap-1.5"
                     >
                       <Crown className="w-4 h-4 text-amber-400 shrink-0" />
@@ -720,17 +776,32 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   <div className="relative">
                     <button
                       type="button"
-                      onClick={() =>
-                        setActivePresetMenu(activePresetMenu === 'video' ? null : 'video')
-                      }
+                      onClick={() => {
+                        if (!canPro) {
+                          onOpenMembership(
+                            'HD Video Timeline projects require Pro ($100/month).',
+                            'pro'
+                          );
+                          return;
+                        }
+                        setActivePresetMenu(activePresetMenu === 'video' ? null : 'video');
+                      }}
                       className="w-full h-full p-4 bg-white border border-slate-200 hover:border-indigo-500 rounded-xl text-left transition-colors flex flex-col justify-between gap-4"
                     >
-                      <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                        <Film className="w-5 h-5" />
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                          <Film className="w-5 h-5" />
+                        </div>
+                        {!canPro && (
+                          <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                            <Lock className="w-2.5 h-2.5" />
+                            Pro
+                          </span>
+                        )}
                       </div>
                       <div>
                         <div className="text-sm font-semibold text-slate-900">Video</div>
-                        <div className="text-xs text-slate-500 mt-0.5">Timeline scenes</div>
+                        <div className="text-xs text-slate-500 mt-0.5">HD timeline scenes</div>
                       </div>
                     </button>
                     {activePresetMenu === 'video' && (
@@ -772,7 +843,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         <Printer className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="text-sm font-semibold text-slate-900">Print & Marketing</div>
+                        <div className="text-sm font-semibold text-slate-900">Print &amp; Marketing</div>
                         <div className="text-xs text-slate-500 mt-0.5">Flyer · Card · Resume</div>
                       </div>
                     </button>
@@ -805,11 +876,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   {/* Custom Size */}
                   <button
                     type="button"
-                    onClick={() => setCustomModalOpen(true)}
+                    onClick={openCustomSizeOrUpgrade}
                     className="group p-4 bg-white border border-slate-200 hover:border-indigo-500 rounded-xl text-left transition-colors flex flex-col justify-between gap-4"
                   >
-                    <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
-                      <Ruler className="w-5 h-5" />
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <Ruler className="w-5 h-5" />
+                      </div>
+                      {!canIntermediate && (
+                        <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                          <Lock className="w-2.5 h-2.5" />
+                          Interm.
+                        </span>
+                      )}
                     </div>
                     <div>
                       <div className="text-sm font-semibold text-slate-900">Custom Size</div>
@@ -848,16 +927,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       >
                         <button
                           type="button"
-                          onClick={() => onOpenProject(p.id)}
+                          onClick={() => handleOpenProjectGuarded(p)}
                           className="h-44 w-full bg-slate-100 border-b border-slate-200 overflow-hidden relative text-left"
                         >
                           {renderProjectThumbnail(p)}
+                          {p.type === 'video' && !canPro && (
+                            <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-slate-950/80 text-amber-200 text-[10px] font-semibold flex items-center gap-1">
+                              <Lock className="w-3 h-3 text-amber-400" />
+                              Pro
+                            </span>
+                          )}
                         </button>
                         <div className="p-3.5 flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <button
                               type="button"
-                              onClick={() => onOpenProject(p.id)}
+                              onClick={() => handleOpenProjectGuarded(p)}
                               className="text-sm font-semibold text-slate-900 hover:text-indigo-600 truncate block text-left w-full"
                             >
                               {p.title}
@@ -1016,10 +1101,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     >
                       <button
                         type="button"
-                        onClick={() => !p.trashed && onOpenProject(p.id)}
-                        className="h-40 w-full bg-slate-100 border-b border-slate-200 overflow-hidden shrink-0"
+                        onClick={() => !p.trashed && handleOpenProjectGuarded(p)}
+                        className="h-40 w-full bg-slate-100 border-b border-slate-200 overflow-hidden shrink-0 relative"
                       >
                         {renderProjectThumbnail(p)}
+                        {p.type === 'video' && !canPro && !p.trashed && (
+                          <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-slate-950/80 text-amber-200 text-[10px] font-semibold flex items-center gap-1">
+                            <Lock className="w-3 h-3 text-amber-400" />
+                            Pro
+                          </span>
+                        )}
                       </button>
                       <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
                         <div className="space-y-1.5">
@@ -1046,7 +1137,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           <div className="flex items-center justify-between gap-2">
                             <button
                               type="button"
-                              onClick={() => !p.trashed && onOpenProject(p.id)}
+                              onClick={() => !p.trashed && handleOpenProjectGuarded(p)}
                               className="text-sm font-semibold text-slate-900 truncate text-left hover:text-indigo-600"
                             >
                               {p.title}
@@ -1170,6 +1261,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   const firstImg = tpl.pages[0]?.elements.find((e) => e.type === 'image') as
                     | { src: string }
                     | undefined;
+                  const reqTier = getRequiredTierForTemplate(tpl);
+                  const locked = !hasTierAccess(membership.tier, reqTier);
                   return (
                     <div
                       key={tpl.id}
@@ -1187,6 +1280,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                             className="absolute inset-0 w-full h-full object-cover opacity-50"
                           />
                         )}
+                        {reqTier !== 'starter' && (
+                          <span className="absolute top-3 right-3 z-10 text-[10px] font-semibold text-white bg-slate-950/75 border border-white/20 px-2 py-0.5 rounded flex items-center gap-1">
+                            {locked && <Lock className="w-3 h-3 text-amber-400" />}
+                            {reqTier === 'pro' ? 'Pro' : 'Intermediate'}
+                          </span>
+                        )}
                         <div className="relative z-10 text-center bg-slate-950/60 px-4 py-2 rounded-lg text-white">
                           <div className="text-sm font-semibold">{tpl.title}</div>
                         </div>
@@ -1200,10 +1299,26 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onCreateFromTemplate(tpl)}
-                          className="px-3.5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg whitespace-nowrap shrink-0"
+                          onClick={() => {
+                            if (locked) {
+                              onOpenMembership(
+                                reqTier === 'pro'
+                                  ? `"${tpl.title}" uses HD video timeline tools and requires Pro ($100/month).`
+                                  : `"${tpl.title}" is part of the full template gallery unlocked in Intermediate ($50/month).`,
+                                reqTier === 'pro' ? 'pro' : 'intermediate'
+                              );
+                              return;
+                            }
+                            onCreateFromTemplate(tpl);
+                          }}
+                          className={`px-3.5 py-2 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                            locked
+                              ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                          }`}
                         >
-                          Use Template
+                          {locked && <Lock className="w-3 h-3 text-amber-400" />}
+                          <span>{locked ? 'Unlock' : 'Use Template'}</span>
                         </button>
                       </div>
                     </div>
@@ -1215,30 +1330,138 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           {section === 'brand' && activeBrand && (
             <section className="max-w-4xl space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h1 className="text-2xl font-display font-bold text-slate-900">Brand Kit</h1>
                   <p className="text-xs text-slate-500 mt-1">
                     Save reusable color palettes, typography pairings, and brand logos accessible inside every editor.
                   </p>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!canPro) {
+                      onOpenMembership(
+                        'Creating multiple unlimited Brand Kits requires Pro ($100/month). Intermediate ($50/month) includes 1 editable Brand Kit.',
+                        'pro'
+                      );
+                      return;
+                    }
+                    const newKit: BrandKit = {
+                      id: uid('brand'),
+                      name: `Brand Kit ${brandKits.length + 1}`,
+                      colors: ['#0F172A', '#4F46E5', '#10B981', '#F8FAFC'],
+                      fonts: {
+                        heading: 'Outfit',
+                        subheading: 'Plus Jakarta Sans',
+                        body: 'DM Sans',
+                      },
+                      logos: [],
+                    };
+                    onUpdateBrandKits([...brandKits, newKit]);
+                    setSelectedBrandId(newKit.id);
+                  }}
+                  className="px-3.5 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  {!canPro ? <Lock className="w-3.5 h-3.5 text-amber-300" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>New Brand Kit</span>
+                </button>
+              </div>
+
+              {!canIntermediate && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-amber-900">
+                    Customizing brand color palettes, typography, and logos requires{' '}
+                    <span className="font-semibold">Intermediate ($50/month)</span>. Creating unlimited Brand Kits requires{' '}
+                    <span className="font-semibold">Pro ($100/month)</span>.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenMembership(
+                        'Custom brand palettes & typography require Intermediate ($50/month) or Pro ($100/month).',
+                        'intermediate'
+                      )
+                    }
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg whitespace-nowrap"
+                  >
+                    Upgrade ($50/mo)
+                  </button>
+                </div>
+              )}
+
+              {/* Brand Kit Switcher */}
+              <div className="flex flex-wrap items-center gap-2">
+                {visibleBrandKits.map((bk) => (
+                  <button
+                    key={bk.id}
+                    type="button"
+                    onClick={() => setSelectedBrandId(bk.id)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                      bk.id === activeBrand.id
+                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700 font-semibold'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {bk.name}
+                  </button>
+                ))}
+                {!canPro && brandKits.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenMembership(
+                        'Unlimited Brand Kits require Pro ($100/month).',
+                        'pro'
+                      )
+                    }
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-dashed border-slate-300 text-slate-500 hover:border-indigo-400 flex items-center gap-1"
+                  >
+                    <Lock className="w-3 h-3 text-amber-600" />
+                    <span>+{brandKits.length - 1} more in Pro</span>
+                  </button>
+                )}
               </div>
 
               <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-6">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Brand Kit Name</label>
-                  <input
-                    type="text"
-                    value={activeBrand.name}
-                    onChange={(e) =>
-                      onUpdateBrandKits(
-                        brandKits.map((bk) =>
-                          bk.id === activeBrand.id ? { ...bk, name: e.target.value } : bk
-                        )
-                      )
-                    }
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-lg w-full max-w-sm"
-                  />
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="flex-1 min-w-[200px]">
+                    <label className="block text-xs font-medium text-slate-600 mb-1.5">Brand Kit Name</label>
+                    <input
+                      type="text"
+                      value={activeBrand.name}
+                      onChange={(e) => {
+                        if (!canIntermediate) {
+                          onOpenMembership(
+                            'Editing brand palettes requires Intermediate ($50/month) or Pro ($100/month).',
+                            'intermediate'
+                          );
+                          return;
+                        }
+                        onUpdateBrandKits(
+                          brandKits.map((bk) =>
+                            bk.id === activeBrand.id ? { ...bk, name: e.target.value } : bk
+                          )
+                        );
+                      }}
+                      className="px-3 py-2 text-sm border border-slate-300 rounded-lg w-full max-w-sm"
+                    />
+                  </div>
+                  {canPro && brandKits.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = brandKits.filter((bk) => bk.id !== activeBrand.id);
+                        onUpdateBrandKits(next);
+                        setSelectedBrandId(next[0]?.id || '');
+                      }}
+                      className="px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Kit</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Colors */}
@@ -1254,15 +1477,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         <span className="text-xs font-mono-tabular text-slate-700">{hex}</span>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (!canIntermediate) {
+                              onOpenMembership(
+                                'Editing brand palettes requires Intermediate ($50/month) or Pro ($100/month).',
+                                'intermediate'
+                              );
+                              return;
+                            }
                             onUpdateBrandKits(
                               brandKits.map((bk) =>
                                 bk.id === activeBrand.id
                                   ? { ...bk, colors: bk.colors.filter((_, idx) => idx !== i) }
                                   : bk
                               )
-                            )
-                          }
+                            );
+                          }}
                           className="text-xs text-slate-400 hover:text-rose-600 px-1"
                         >
                           ×
@@ -1279,15 +1509,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       />
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          if (!canIntermediate) {
+                            onOpenMembership(
+                              'Editing brand palettes requires Intermediate ($50/month) or Pro ($100/month).',
+                              'intermediate'
+                            );
+                            return;
+                          }
                           onUpdateBrandKits(
                             brandKits.map((bk) =>
                               bk.id === activeBrand.id
                                 ? { ...bk, colors: [...bk.colors, newHex.toUpperCase()] }
                                 : bk
                             )
-                          )
-                        }
+                          );
+                        }}
                         className="px-3 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 whitespace-nowrap"
                       >
                         Add Swatch
@@ -1306,6 +1543,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       <select
                         value={activeBrand.fonts[role]}
                         onChange={(e) => {
+                          if (!canIntermediate) {
+                            onOpenMembership(
+                              'Customizing brand typography requires Intermediate ($50/month) or Pro ($100/month).',
+                              'intermediate'
+                            );
+                            return;
+                          }
                           const font = e.target.value;
                           loadGoogleFont(font);
                           onUpdateBrandKits(
@@ -1341,10 +1585,19 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     />
                     <button
                       type="button"
-                      onClick={() => logoInputRef.current?.click()}
+                      onClick={() => {
+                        if (!canIntermediate) {
+                          onOpenMembership(
+                            'Uploading brand logos requires Intermediate ($50/month) or Pro ($100/month).',
+                            'intermediate'
+                          );
+                          return;
+                        }
+                        logoInputRef.current?.click();
+                      }}
                       className="px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg flex items-center gap-1.5"
                     >
-                      <Upload className="w-3.5 h-3.5" />
+                      {!canIntermediate ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Upload className="w-3.5 h-3.5" />}
                       Upload Logo
                     </button>
                   </div>
@@ -1472,11 +1725,24 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onCreateMockupProject(mockupFrame, mockupImage, mockupBg)}
+                    onClick={() => {
+                      if (!canPro) {
+                        onOpenMembership(
+                          'Creating & exporting device mockups requires Pro ($100/month).',
+                          'pro'
+                        );
+                        return;
+                      }
+                      onCreateMockupProject(mockupFrame, mockupImage, mockupBg);
+                    }}
                     className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2"
                   >
-                    <Layers className="w-4 h-4" />
-                    Open in Canvas Editor
+                    {!canPro ? (
+                      <Lock className="w-4 h-4 text-amber-300" />
+                    ) : (
+                      <Layers className="w-4 h-4" />
+                    )}
+                    <span>{canPro ? 'Open in Canvas Editor' : 'Unlock Mockup Studio (Pro $100/mo)'}</span>
                   </button>
                 </div>
 
@@ -1538,6 +1804,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
       <CustomSizeModal
         open={customModalOpen}
+        membershipTier={membership.tier}
+        onRequireUpgrade={(notice, tier) => onOpenMembership(notice, tier)}
         onClose={() => setCustomModalOpen(false)}
         onCreate={(width, height, unit, type, title) =>
           onCreateBlank({
@@ -1549,13 +1817,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             unit,
           })
         }
-      />
-
-      <MembershipModal
-        open={membershipModalOpen}
-        membership={membership}
-        onClose={() => setMembershipModalOpen(false)}
-        onUpdateMembership={onUpdateMembership}
       />
     </div>
   );

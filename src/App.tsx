@@ -9,6 +9,7 @@ import {
   ImageElement,
   ImageFrameShape,
   MembershipState,
+  MembershipTier,
   PageData,
   Project,
   ProjectType,
@@ -20,6 +21,7 @@ import {
 } from './types/studio';
 import { cloneDocBlocks, clonePages, uid } from './data/templates';
 import { DEFAULT_MEMBERSHIP, loadWorkspace, saveWorkspace } from './utils/storage';
+import { normalizeMembership } from './utils/membership';
 import { loadAllStudioFonts, loadGoogleFont } from './utils/googleFonts';
 import { generateSampleVideoClip, getCachedSampleVideo } from './utils/sampleVideo';
 import { HomeDashboard } from './components/HomeDashboard';
@@ -33,6 +35,7 @@ import { WhiteboardEditor } from './components/WhiteboardEditor';
 import { PresentationModal } from './components/PresentationModal';
 import { ExportModal } from './components/ExportModal';
 import { CustomSizeModal } from './components/CustomSizeModal';
+import { MembershipModal } from './components/MembershipModal';
 
 interface HistorySnapshot {
   pages: PageData[];
@@ -76,8 +79,22 @@ export default function App() {
   const [presentOpen, setPresentOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [newDesignModalOpen, setNewDesignModalOpen] = useState(false);
+  const [membershipModalOpen, setMembershipModalOpen] = useState(false);
+  const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
+  const [membershipSuggestedTier, setMembershipSuggestedTier] = useState<
+    Exclude<MembershipTier, 'starter'> | null
+  >(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [fitRequestKey, setFitRequestKey] = useState(0);
+
+  const openMembershipModal = useCallback(
+    (notice?: string, suggestedTier?: Exclude<MembershipTier, 'starter'>) => {
+      setMembershipNotice(notice || null);
+      setMembershipSuggestedTier(suggestedTier || null);
+      setMembershipModalOpen(true);
+    },
+    []
+  );
 
   // Video Timeline Playback
   const [isPlaying, setIsPlaying] = useState(false);
@@ -98,7 +115,7 @@ export default function App() {
       setFolders(ws.folders);
       setBrandKits(ws.brandKits);
       setUploads(cleanUploads);
-      setMembership(ws.membership || { ...DEFAULT_MEMBERSHIP });
+      setMembership(normalizeMembership(ws.membership));
       setLoaded(true);
 
       generateSampleVideoClip(3).then(({ src, duration }) => {
@@ -1007,53 +1024,64 @@ export default function App() {
   // HOME DASHBOARD VIEW
   if (!activeProject) {
     return (
-      <HomeDashboard
-        projects={projects}
-        folders={folders}
-        brandKits={brandKits}
-        uploads={uploads}
-        membership={membership}
-        onUpdateMembership={setMembership}
-        onOpenProject={openProject}
-        onCreateBlank={createBlankProject}
-        onCreateFromTemplate={createFromTemplate}
-        onDuplicateProject={(id) => {
-          const orig = projects.find((p) => p.id === id);
-          if (!orig) return;
-          const copy: Project = {
-            ...JSON.parse(JSON.stringify(orig)),
-            id: uid('proj'),
-            title: `${orig.title} (Copy)`,
-            updatedAt: Date.now(),
-            createdAt: Date.now(),
-          };
-          setProjects((prev) => [copy, ...prev]);
-        }}
-        onRenameProject={(id, title) =>
-          setProjects((prev) =>
-            prev.map((p) => (p.id === id ? { ...p, title, updatedAt: Date.now() } : p))
-          )
-        }
-        onMoveToFolder={(id, folderId) =>
-          setProjects((prev) =>
-            prev.map((p) => (p.id === id ? { ...p, folderId, updatedAt: Date.now() } : p))
-          )
-        }
-        onTrashProject={(id, trashed) =>
-          setProjects((prev) =>
-            prev.map((p) => (p.id === id ? { ...p, trashed, updatedAt: Date.now() } : p))
-          )
-        }
-        onDeletePermanent={(id) =>
-          setProjects((prev) => prev.filter((p) => p.id !== id))
-        }
-        onCreateFolder={(name) =>
-          setFolders((prev) => [...prev, { id: uid('fld'), name }])
-        }
-        onUpdateBrandKits={setBrandKits}
-        onAddUpload={(asset) => setUploads((prev) => [asset, ...prev])}
-        onCreateMockupProject={createMockupProject}
-      />
+      <>
+        <HomeDashboard
+          projects={projects}
+          folders={folders}
+          brandKits={brandKits}
+          uploads={uploads}
+          membership={membership}
+          onOpenMembership={openMembershipModal}
+          onOpenProject={openProject}
+          onCreateBlank={createBlankProject}
+          onCreateFromTemplate={createFromTemplate}
+          onDuplicateProject={(id) => {
+            const orig = projects.find((p) => p.id === id);
+            if (!orig) return;
+            const copy: Project = {
+              ...JSON.parse(JSON.stringify(orig)),
+              id: uid('proj'),
+              title: `${orig.title} (Copy)`,
+              updatedAt: Date.now(),
+              createdAt: Date.now(),
+            };
+            setProjects((prev) => [copy, ...prev]);
+          }}
+          onRenameProject={(id, title) =>
+            setProjects((prev) =>
+              prev.map((p) => (p.id === id ? { ...p, title, updatedAt: Date.now() } : p))
+            )
+          }
+          onMoveToFolder={(id, folderId) =>
+            setProjects((prev) =>
+              prev.map((p) => (p.id === id ? { ...p, folderId, updatedAt: Date.now() } : p))
+            )
+          }
+          onTrashProject={(id, trashed) =>
+            setProjects((prev) =>
+              prev.map((p) => (p.id === id ? { ...p, trashed, updatedAt: Date.now() } : p))
+            )
+          }
+          onDeletePermanent={(id) =>
+            setProjects((prev) => prev.filter((p) => p.id !== id))
+          }
+          onCreateFolder={(name) =>
+            setFolders((prev) => [...prev, { id: uid('fld'), name }])
+          }
+          onUpdateBrandKits={setBrandKits}
+          onAddUpload={(asset) => setUploads((prev) => [asset, ...prev])}
+          onCreateMockupProject={createMockupProject}
+        />
+
+        <MembershipModal
+          open={membershipModalOpen}
+          membership={membership}
+          featureNotice={membershipNotice}
+          suggestedTier={membershipSuggestedTier}
+          onClose={() => setMembershipModalOpen(false)}
+          onUpdateMembership={setMembership}
+        />
+      </>
     );
   }
 
@@ -1071,6 +1099,8 @@ export default function App() {
         showBleed={showBleed}
         snapToGrid={snapToGrid}
         savedNotice={savedNotice}
+        membershipTier={membership.tier}
+        onRequireUpgrade={openMembershipModal}
         onGoHome={() => {
           setIsPlaying(false);
           setActiveProjectId(null);
@@ -1088,6 +1118,7 @@ export default function App() {
             folders,
             brandKits,
             uploads: uploads.filter((u) => u.id !== 'sample-motion-video'),
+            membership,
           });
           setSavedNotice(true);
           setTimeout(() => setSavedNotice(false), 1800);
@@ -1139,6 +1170,8 @@ export default function App() {
             brandKits={brandKits}
             uploads={uploads}
             drawState={drawState}
+            membershipTier={membership.tier}
+            onRequireUpgrade={openMembershipModal}
             onChangeDrawState={setDrawState}
             onAddElement={addElement}
             onAddElementsBatch={addElementsBatch}
@@ -1452,12 +1485,16 @@ export default function App() {
         project={activeProject}
         activePageIndex={activePageIndex}
         docElementRef={docContainerRef}
+        membershipTier={membership.tier}
+        onRequireUpgrade={openMembershipModal}
         onClose={() => setExportOpen(false)}
       />
 
       {/* Create New From Editor Modal */}
       <CustomSizeModal
         open={newDesignModalOpen}
+        membershipTier={membership.tier}
+        onRequireUpgrade={openMembershipModal}
         onClose={() => setNewDesignModalOpen(false)}
         onCreate={(width, height, unit, type, title) =>
           createBlankProject({
@@ -1469,6 +1506,16 @@ export default function App() {
             unit,
           })
         }
+      />
+
+      {/* Unified Monthly Membership Modal */}
+      <MembershipModal
+        open={membershipModalOpen}
+        membership={membership}
+        featureNotice={membershipNotice}
+        suggestedTier={membershipSuggestedTier}
+        onClose={() => setMembershipModalOpen(false)}
+        onUpdateMembership={setMembership}
       />
     </div>
   );

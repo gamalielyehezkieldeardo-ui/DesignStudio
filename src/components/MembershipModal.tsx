@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  CalendarClock,
   Check,
   CheckCircle2,
   Clock,
@@ -10,13 +11,22 @@ import {
   MessageCircle,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { MembershipState, MembershipTier } from '../types/studio';
+import {
+  formatShortDate,
+  getMembershipExpiry,
+  getRemainingDays,
+  MONTHLY_DURATION_MS,
+} from '../utils/membership';
 
 interface MembershipModalProps {
   open: boolean;
   membership: MembershipState;
+  featureNotice?: string | null;
+  suggestedTier?: Exclude<MembershipTier, 'starter'> | null;
   onClose: () => void;
   onUpdateMembership: (next: MembershipState) => void;
 }
@@ -27,7 +37,8 @@ type PaidTier = Exclude<MembershipTier, 'starter'>;
 interface PlanDefinition {
   id: MembershipTier;
   name: string;
-  priceLabel: string;
+  priceAmount: string;
+  billingCycle: string;
   tagline: string;
   features: string[];
 }
@@ -41,18 +52,20 @@ const PLANS: PlanDefinition[] = [
   {
     id: 'starter',
     name: 'Starter',
-    priceLabel: '$0',
+    priceAmount: '$0',
+    billingCycle: '/month',
     tagline: 'Essential creative tools for personal projects',
     features: [
       'Canvas, Docs & Whiteboard editors',
-      'Standard PNG & JPG exports',
-      'Local browser project storage',
+      'Standard 1× PNG & JPG exports',
+      'Starter templates & local storage',
     ],
   },
   {
     id: 'intermediate',
     name: 'Intermediate',
-    priceLabel: '$50',
+    priceAmount: '$50',
+    billingCycle: '/month',
     tagline: 'Expanded creative suite for active creators',
     features: [
       'Full template gallery & vector packs',
@@ -63,7 +76,8 @@ const PLANS: PlanDefinition[] = [
   {
     id: 'pro',
     name: 'Pro',
-    priceLabel: '$100',
+    priceAmount: '$100',
+    billingCycle: '/month',
     tagline: 'Complete studio access for teams & client work',
     features: [
       'Everything in Intermediate included',
@@ -76,6 +90,8 @@ const PLANS: PlanDefinition[] = [
 export const MembershipModal: React.FC<MembershipModalProps> = ({
   open,
   membership,
+  featureNotice,
+  suggestedTier,
   onClose,
   onUpdateMembership,
 }) => {
@@ -84,21 +100,25 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [waConfirmedCheck, setWaConfirmedCheck] = useState(false);
   const [activatedTier, setActivatedTier] = useState<PaidTier | null>(null);
+  const [activatedExpiry, setActivatedExpiry] = useState<number | null>(null);
 
   useEffect(() => {
     if (open) {
       setStep('select');
-      setSelectedTier(membership.pendingTier || 'intermediate');
+      setSelectedTier(suggestedTier || membership.pendingTier || 'intermediate');
       setCopied(false);
       setWaConfirmedCheck(false);
       setActivatedTier(null);
+      setActivatedExpiry(null);
     }
-  }, [open, membership.pendingTier]);
+  }, [open, membership.pendingTier, suggestedTier]);
 
   if (!open) return null;
 
   const selectedPlan = PLANS.find((p) => p.id === selectedTier) || PLANS[1];
   const currentPlan = PLANS.find((p) => p.id === membership.tier) || PLANS[0];
+  const currentExpiry = getMembershipExpiry(membership);
+  const remainingDays = getRemainingDays(membership);
 
   const handleCopyNumber = async () => {
     try {
@@ -117,7 +137,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   };
 
   const handleMarkPaymentCompleted = () => {
-    // Keep active tier unchanged (Starter $0) until WhatsApp verification is confirmed
+    // Keep active tier unchanged until WhatsApp verification is confirmed
     onUpdateMembership({
       ...membership,
       tier: membership.tier,
@@ -129,18 +149,28 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
   const handleConfirmWhatsAppActivation = () => {
     if (!waConfirmedCheck) return;
+    const now = Date.now();
+    // If renewing the same paid tier while still active, extend by 30 days from current expiry
+    const baseTime =
+      membership.tier === selectedTier && currentExpiry && currentExpiry > now
+        ? currentExpiry
+        : now;
+    const nextExpiry = baseTime + MONTHLY_DURATION_MS;
+
     onUpdateMembership({
       tier: selectedTier,
       pendingTier: null,
       paymentSubmittedAt: membership.paymentSubmittedAt,
-      activatedAt: Date.now(),
+      activatedAt: now,
+      expiresAt: nextExpiry,
     });
     setActivatedTier(selectedTier);
+    setActivatedExpiry(nextExpiry);
     setStep('activated');
   };
 
   const waMessage = encodeURIComponent(
-    `Hello ${DANA_ACCOUNT_NAME}, I have completed my manual DANA payment for the DesignStudio ${selectedPlan.name} (${selectedPlan.priceLabel}) membership. Here is my payment screenshot:`
+    `Hello ${DANA_ACCOUNT_NAME}, I have completed my monthly manual DANA payment for the DesignStudio ${selectedPlan.name} (${selectedPlan.priceAmount}/month) membership. Here is my payment screenshot:`
   );
   const whatsappUrl = `https://wa.me/${WHATSAPP_E164}?text=${waMessage}`;
 
@@ -152,17 +182,26 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-display font-bold text-slate-900 flex items-center gap-2">
               <Crown className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span className="truncate">Membership Plans</span>
+              <span className="truncate">Monthly Membership Plans</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Current Plan: <span className="font-semibold text-slate-800">{currentPlan.name} ({currentPlan.priceLabel})</span>
+            <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5">
+              <span>
+                Current Plan:{' '}
+                <span className="font-semibold text-slate-800">
+                  {currentPlan.name} ({currentPlan.priceAmount}
+                  {currentPlan.billingCycle})
+                </span>
+              </span>
+              {membership.tier !== 'starter' && currentExpiry && (
+                <span className="text-emerald-700 font-medium">
+                  · Active until {formatShortDate(currentExpiry)} ({remainingDays}d left)
+                </span>
+              )}
               {membership.pendingTier && membership.tier === 'starter' && (
-                <>
-                  {' · '}
-                  <span className="text-amber-700 font-medium">
-                    Pending verification ({membership.pendingTier === 'pro' ? 'Pro $100' : 'Intermediate $50'})
-                  </span>
-                </>
+                <span className="text-amber-700 font-medium">
+                  · Pending verification (
+                  {membership.pendingTier === 'pro' ? 'Pro $100/mo' : 'Intermediate $50/mo'})
+                </span>
               )}
             </p>
           </div>
@@ -178,45 +217,66 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-6 space-y-5">
+          {featureNotice && step === 'select' && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 flex items-start gap-2.5 text-xs text-indigo-900">
+              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">{featureNotice}</div>
+            </div>
+          )}
+
           {step === 'select' && (
             <>
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Choose Your Upgrade Package
+                  Choose Your Monthly Package
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Select Intermediate ($50) or Pro ($100) to view manual DANA payment instructions, or select the package you previously chose to confirm your WhatsApp verification.
+                  All paid memberships are billed monthly (30 days per cycle). Select Intermediate ($50/month) or Pro ($100/month) for manual DANA payment instructions, or select your chosen package to confirm your WhatsApp verification.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 {PLANS.map((plan) => {
                   const isCurrent = membership.tier === plan.id;
-                  const isPending = membership.pendingTier === plan.id && membership.tier === 'starter';
+                  const isPending =
+                    membership.pendingTier === plan.id && membership.tier === 'starter';
                   const isPro = plan.id === 'pro';
+                  const isHighlighted = suggestedTier === plan.id;
                   const canSelect =
                     plan.id !== 'starter' &&
-                    !(membership.tier === 'pro') &&
-                    !(membership.tier === 'intermediate' && plan.id === 'intermediate');
+                    !(membership.tier === 'pro' && plan.id === 'intermediate');
+
+                  const buttonLabel = isCurrent
+                    ? `Renew ${plan.name} (${plan.priceAmount}/mo)`
+                    : isPending
+                      ? `Continue ${plan.name}`
+                      : `Choose ${plan.name} (${plan.priceAmount}/mo)`;
 
                   return (
                     <div
                       key={plan.id}
                       className={`rounded-xl border p-4 flex flex-col justify-between gap-4 transition-colors ${
-                        isCurrent
-                          ? 'border-slate-300 bg-slate-50/70'
-                          : isPro
-                            ? 'border-indigo-300 bg-indigo-50/30'
-                            : 'border-slate-200 bg-white'
+                        isHighlighted
+                          ? 'border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/30'
+                          : isCurrent
+                            ? 'border-slate-300 bg-slate-50/70'
+                            : isPro
+                              ? 'border-indigo-300 bg-indigo-50/30'
+                              : 'border-slate-200 bg-white'
                       }`}
                     >
                       <div className="space-y-3">
                         <div>
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="text-sm font-bold text-slate-900">{plan.name}</span>
-                            <span className="text-lg font-display font-bold text-slate-900 tabular-nums">
-                              {plan.priceLabel}
-                            </span>
+                            <div className="text-right tabular-nums">
+                              <span className="text-lg font-display font-bold text-slate-900">
+                                {plan.priceAmount}
+                              </span>
+                              <span className="text-[11px] font-medium text-slate-500">
+                                {plan.billingCycle}
+                              </span>
+                            </div>
                           </div>
                           <p className="text-[11px] text-slate-500 mt-1 leading-snug">
                             {plan.tagline}
@@ -233,23 +293,30 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                         </div>
                       </div>
 
-                      <div>
-                        {isCurrent ? (
+                      <div className="space-y-1.5">
+                        {plan.id === 'starter' ? (
                           <div className="w-full py-2 px-3 rounded-lg bg-slate-200/70 text-slate-700 text-xs font-semibold text-center">
-                            Current Plan
+                            {isCurrent ? 'Current Plan' : 'Base Plan'}
                           </div>
                         ) : canSelect ? (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectPaidTier(plan.id as PaidTier)}
-                            className={`w-full py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                              isPro
-                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                                : 'bg-slate-900 hover:bg-slate-800 text-white'
-                            }`}
-                          >
-                            {isPending ? `Continue ${plan.name}` : `Choose ${plan.name} (${plan.priceLabel})`}
-                          </button>
+                          <>
+                            {isCurrent && (
+                              <div className="text-[11px] font-semibold text-emerald-700 text-center">
+                                Active Plan
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleSelectPaidTier(plan.id as PaidTier)}
+                              className={`w-full py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                                isPro
+                                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                              }`}
+                            >
+                              {buttonLabel}
+                            </button>
+                          </>
                         ) : (
                           <div className="w-full py-2 px-3 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium text-center">
                             Included in {currentPlan.name}
@@ -277,15 +344,16 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                   <div>
-                    <div className="text-xs text-slate-500">Selected Package</div>
+                    <div className="text-xs text-slate-500">Selected Monthly Package</div>
                     <div className="text-base font-display font-bold text-slate-900">
-                      {selectedPlan.name} Membership
+                      {selectedPlan.name} Membership (30 Days)
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-xs text-slate-500">Total Payment</div>
+                    <div className="text-xs text-slate-500">Monthly Payment</div>
                     <div className="text-xl font-display font-bold text-indigo-600 tabular-nums">
-                      {selectedPlan.priceLabel}
+                      {selectedPlan.priceAmount}
+                      <span className="text-xs font-medium text-slate-500">/month</span>
                     </div>
                   </div>
                 </div>
@@ -308,7 +376,11 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                           onClick={handleCopyNumber}
                           className="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] font-medium text-slate-700 flex items-center gap-1"
                         >
-                          {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                          {copied ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
                           <span>{copied ? 'Copied' : 'Copy'}</span>
                         </button>
                       </div>
@@ -320,15 +392,23 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                      <span className="text-slate-500">Billing Cycle</span>
+                      <span className="font-semibold text-slate-900">Monthly (30 Days Access)</span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
                       <span className="text-slate-500">Transfer Amount</span>
                       <span className="font-semibold text-slate-900 tabular-nums">
-                        {selectedPlan.priceLabel} ({selectedPlan.name})
+                        {selectedPlan.priceAmount}/month ({selectedPlan.name})
                       </span>
                     </div>
                   </div>
 
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Please send your manual transfer via DANA to <span className="font-semibold text-slate-900">{DANA_NUMBER_DISPLAY}</span> ({DANA_ACCOUNT_NAME}). After completing the transfer, click <span className="font-semibold text-slate-900">Payment Completed</span> below.
+                    Please send your manual monthly transfer via DANA to{' '}
+                    <span className="font-semibold text-slate-900">{DANA_NUMBER_DISPLAY}</span> (
+                    {DANA_ACCOUNT_NAME}). After completing the transfer, click{' '}
+                    <span className="font-semibold text-slate-900">Payment Completed</span> below.
                   </p>
                 </div>
 
@@ -350,7 +430,11 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                       Already Sent Payment Proof &amp; Received WhatsApp Reply?
                     </h4>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      If we have replied to your WhatsApp message confirming that your payment was processed, check the confirmation box below and click to activate your <span className="font-semibold text-slate-900">{selectedPlan.name} ({selectedPlan.priceLabel})</span> membership.
+                      If we have replied to your WhatsApp message confirming that your payment was processed, check the confirmation box below and click to activate your{' '}
+                      <span className="font-semibold text-slate-900">
+                        {selectedPlan.name} ({selectedPlan.priceAmount}/month)
+                      </span>{' '}
+                      membership for 30 days.
                     </p>
                   </div>
                 </div>
@@ -363,7 +447,9 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                     className="mt-0.5 w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
                   />
                   <span>
-                    I confirm that I have already sent my payment screenshot via WhatsApp to <span className="font-semibold">{DANA_NUMBER_DISPLAY}</span> and received the confirmation reply.
+                    I confirm that I have already sent my payment screenshot via WhatsApp to{' '}
+                    <span className="font-semibold">{DANA_NUMBER_DISPLAY}</span> and received the
+                    confirmation reply.
                   </span>
                 </label>
 
@@ -390,23 +476,43 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                       Screenshot &amp; Send Payment Proof via WhatsApp
                     </h3>
                     <p className="text-xs text-slate-700 leading-relaxed">
-                      Your request for <span className="font-semibold">{selectedPlan.name} ({selectedPlan.priceLabel})</span> has been noted. While verification is pending, your active package remains <span className="font-semibold text-slate-900">Starter ($0)</span>.
+                      Your monthly request for{' '}
+                      <span className="font-semibold">
+                        {selectedPlan.name} ({selectedPlan.priceAmount}/month)
+                      </span>{' '}
+                      has been noted. While verification is pending, your active package remains{' '}
+                      <span className="font-semibold text-slate-900">
+                        {currentPlan.name} ({currentPlan.priceAmount}/month)
+                      </span>
+                      .
                     </p>
                   </div>
                 </div>
 
                 <ol className="space-y-2 text-xs text-slate-700 list-decimal list-inside bg-white border border-amber-200/80 rounded-lg p-3.5">
                   <li>
-                    Take a <span className="font-semibold text-slate-900">screenshot</span> of your DANA payment receipt to <span className="font-mono-tabular font-semibold">{DANA_NUMBER_DISPLAY}</span> ({DANA_ACCOUNT_NAME}).
+                    Take a <span className="font-semibold text-slate-900">screenshot</span> of your
+                    DANA payment receipt to{' '}
+                    <span className="font-mono-tabular font-semibold">{DANA_NUMBER_DISPLAY}</span> (
+                    {DANA_ACCOUNT_NAME}).
                   </li>
                   <li>
-                    Upload and send the screenshot via WhatsApp to <span className="font-mono-tabular font-semibold text-slate-900">{DANA_NUMBER_DISPLAY}</span>.
+                    Upload and send the screenshot via WhatsApp to{' '}
+                    <span className="font-mono-tabular font-semibold text-slate-900">
+                      {DANA_NUMBER_DISPLAY}
+                    </span>
+                    .
                   </li>
                   <li>
-                    Payment verification takes <span className="font-semibold text-slate-900">24 – 48 hours</span>. Until we reply on WhatsApp, your plan remains Starter ($0).
+                    Payment verification takes{' '}
+                    <span className="font-semibold text-slate-900">24 – 48 hours</span>. Until we
+                    reply on WhatsApp, your plan remains Starter ($0/month).
                   </li>
                   <li>
-                    Once you receive our WhatsApp reply, return here, click <span className="font-semibold text-slate-900">Membership</span>, choose <span className="font-semibold text-slate-900">{selectedPlan.name}</span>, and confirm you have sent the message via WhatsApp.
+                    Once you receive our WhatsApp reply, return here, click{' '}
+                    <span className="font-semibold text-slate-900">Membership</span>, choose{' '}
+                    <span className="font-semibold text-slate-900">{selectedPlan.name}</span>, and
+                    confirm you have sent the message via WhatsApp.
                   </li>
                 </ol>
 
@@ -450,11 +556,19 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
               </div>
               <div className="space-y-1.5 max-w-md mx-auto">
                 <h3 className="text-lg font-display font-bold text-slate-900">
-                  Welcome to {activatedTier === 'pro' ? 'Pro ($100)' : 'Intermediate ($50)'}!
+                  Welcome to{' '}
+                  {activatedTier === 'pro' ? 'Pro ($100/month)' : 'Intermediate ($50/month)'}!
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Thank you for becoming a member. Your membership package has been confirmed and is now active on your DesignStudio workspace.
+                  Thank you for becoming a member. Your monthly membership package is now active on
+                  your DesignStudio workspace.
                 </p>
+                {activatedExpiry && (
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg mt-1">
+                    <CalendarClock className="w-3.5 h-3.5" />
+                    <span>Active through {formatShortDate(activatedExpiry)} (30 days)</span>
+                  </div>
+                )}
               </div>
               <button
                 type="button"

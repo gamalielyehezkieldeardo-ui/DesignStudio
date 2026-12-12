@@ -6,6 +6,7 @@ import {
   FilePlus,
   History,
   Home,
+  Lock,
   Maximize2,
   Minus,
   MoreHorizontal,
@@ -17,7 +18,8 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { Project, ProjectVersion } from '../types/studio';
+import { MembershipTier, Project, ProjectVersion } from '../types/studio';
+import { hasTierAccess } from '../utils/membership';
 
 interface TopHeaderBarProps {
   project: Project;
@@ -30,6 +32,8 @@ interface TopHeaderBarProps {
   showBleed: boolean;
   snapToGrid: boolean;
   savedNotice: boolean;
+  membershipTier: MembershipTier;
+  onRequireUpgrade: (notice: string, suggestedTier: Exclude<MembershipTier, 'starter'>) => void;
   onGoHome: () => void;
   onRename: (title: string) => void;
   onUndo: () => void;
@@ -60,6 +64,8 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({
   showBleed,
   snapToGrid,
   savedNotice,
+  membershipTier,
+  onRequireUpgrade,
   onGoHome,
   onRename,
   onUndo,
@@ -78,6 +84,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({
   onPresent,
   onOpenExport,
 }) => {
+  const canCustomDimensions = hasTierAccess(membershipTier, 'intermediate');
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [resizeOpen, setResizeOpen] = useState(false);
@@ -128,27 +135,47 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({
                     type="button"
                     onClick={() => {
                       setFileMenuOpen(false);
+                      if (!canCustomDimensions) {
+                        onRequireUpgrade(
+                          'Creating custom-dimension designs requires Intermediate ($50/month) or Pro ($100/month).',
+                          'intermediate'
+                        );
+                        return;
+                      }
                       onCreateNewFromEditor();
                     }}
-                    className="w-full px-3 py-2 rounded-lg hover:bg-slate-100 flex items-center gap-2.5 text-left"
+                    className="w-full px-3 py-2 rounded-lg hover:bg-slate-100 flex items-center justify-between gap-2 text-left"
                   >
-                    <FilePlus className="w-4 h-4 text-slate-500" />
-                    <span>Create New Design</span>
+                    <span className="flex items-center gap-2.5">
+                      <FilePlus className="w-4 h-4 text-slate-500" />
+                      <span>Create New Design</span>
+                    </span>
+                    {!canCustomDimensions && <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
                   </button>
 
                   {project.type !== 'doc' && project.type !== 'whiteboard' && (
                     <button
                       type="button"
                       onClick={() => {
+                        setFileMenuOpen(false);
+                        if (!canCustomDimensions) {
+                          onRequireUpgrade(
+                            'Custom canvas dimensions & page resize require Intermediate ($50/month) or Pro ($100/month).',
+                            'intermediate'
+                          );
+                          return;
+                        }
                         setResizeW(project.width);
                         setResizeH(project.height);
-                        setFileMenuOpen(false);
                         setResizeOpen(true);
                       }}
-                      className="w-full px-3 py-2 rounded-lg hover:bg-slate-100 flex items-center gap-2.5 text-left"
+                      className="w-full px-3 py-2 rounded-lg hover:bg-slate-100 flex items-center justify-between gap-2 text-left"
                     >
-                      <Maximize2 className="w-4 h-4 text-slate-500" />
-                      <span>Resize / Page Setup</span>
+                      <span className="flex items-center gap-2.5">
+                        <Maximize2 className="w-4 h-4 text-slate-500" />
+                        <span>Resize / Page Setup</span>
+                      </span>
+                      {!canCustomDimensions && <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
                     </button>
                   )}
 
@@ -372,27 +399,47 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({
                     type="button"
                     onClick={() => {
                       setMobileMoreOpen(false);
+                      if (!canCustomDimensions) {
+                        onRequireUpgrade(
+                          'Creating custom-dimension designs requires Intermediate ($50/month) or Pro ($100/month).',
+                          'intermediate'
+                        );
+                        return;
+                      }
                       onCreateNewFromEditor();
                     }}
-                    className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 flex items-center gap-2.5 text-left"
+                    className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 flex items-center justify-between gap-2 text-left"
                   >
-                    <FilePlus className="w-4 h-4 text-slate-500" />
-                    <span>Create New Design</span>
+                    <span className="flex items-center gap-2.5">
+                      <FilePlus className="w-4 h-4 text-slate-500" />
+                      <span>Create New Design</span>
+                    </span>
+                    {!canCustomDimensions && <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
                   </button>
 
                   {project.type !== 'doc' && project.type !== 'whiteboard' && (
                     <button
                       type="button"
                       onClick={() => {
+                        setMobileMoreOpen(false);
+                        if (!canCustomDimensions) {
+                          onRequireUpgrade(
+                            'Custom canvas dimensions & page resize require Intermediate ($50/month) or Pro ($100/month).',
+                            'intermediate'
+                          );
+                          return;
+                        }
                         setResizeW(project.width);
                         setResizeH(project.height);
-                        setMobileMoreOpen(false);
                         setResizeOpen(true);
                       }}
-                      className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 flex items-center gap-2.5 text-left"
+                      className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 flex items-center justify-between gap-2 text-left"
                     >
-                      <Maximize2 className="w-4 h-4 text-slate-500" />
-                      <span>Resize / Page Setup</span>
+                      <span className="flex items-center gap-2.5">
+                        <Maximize2 className="w-4 h-4 text-slate-500" />
+                        <span>Resize / Page Setup</span>
+                      </span>
+                      {!canCustomDimensions && <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
                     </button>
                   )}
 

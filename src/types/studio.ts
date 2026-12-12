@@ -414,5 +414,6 @@ export interface MembershipState {
   pendingTier: Exclude<MembershipTier, 'starter'> | null;
   paymentSubmittedAt: number | null;
   activatedAt: number | null;
+  expiresAt: number | null;
 }
 

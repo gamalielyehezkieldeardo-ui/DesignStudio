@@ -35,6 +35,7 @@ import {
   ImageElement,
   ImageFrameShape,
   LeftTabId,
+  MembershipTier,
   PageData,
   Project,
   QrElement,
@@ -50,6 +51,7 @@ import { TEMPLATES, uid } from '../data/templates';
 import { DrawToolState } from './CanvasEditor';
 import { loadGoogleFont } from '../utils/googleFonts';
 import { generateSampleVideoClip, getCachedSampleVideo } from '../utils/sampleVideo';
+import { getRequiredTierForTemplate, hasTierAccess } from '../utils/membership';
 
 interface LeftRailAndDrawerProps {
   project: Project;
@@ -59,6 +61,8 @@ interface LeftRailAndDrawerProps {
   brandKits: BrandKit[];
   uploads: UploadedAsset[];
   drawState: DrawToolState;
+  membershipTier: MembershipTier;
+  onRequireUpgrade: (notice: string, suggestedTier: Exclude<MembershipTier, 'starter'>) => void;
   onChangeDrawState: (next: DrawToolState) => void;
   onAddElement: (el: DesignElement) => void;
   onAddElementsBatch: (els: DesignElement[]) => void;
@@ -102,6 +106,8 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
   brandKits,
   uploads,
   drawState,
+  membershipTier,
+  onRequireUpgrade,
   onChangeDrawState,
   onAddElement,
   onAddElementsBatch,
@@ -114,11 +120,14 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
   onAddAudioTrackFromUpload,
   onSetCanvasBg,
 }) => {
+  const canIntermediate = hasTierAccess(membershipTier, 'intermediate');
+  const canPro = hasTierAccess(membershipTier, 'pro');
   const [activeTab, setActiveTab] = useState<LeftTabId | null>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 768 ? 'elements' : null
   );
   const [search, setSearch] = useState('');
   const [preparingSampleVideo, setPreparingSampleVideo] = useState(false);
+  const [selectedBrandId, setSelectedBrandId] = useState<string>(brandKits[0]?.id || '');
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   // Chart Builder state
@@ -569,7 +578,9 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
     onAddElement(el);
   };
 
-  const activeBrand = brandKits[0];
+  const availableBrandKits = canPro ? brandKits : brandKits.slice(0, 1);
+  const activeBrand =
+    availableBrandKits.find((b) => b.id === selectedBrandId) || availableBrandKits[0];
   const reversedLayers = [...activePage.elements].map((el, idx) => ({ el, idx })).reverse();
 
   return (
@@ -645,29 +656,50 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                   {TEMPLATES.filter((t) =>
                     t.title.toLowerCase().includes(search.toLowerCase()) ||
                     t.category.toLowerCase().includes(search.toLowerCase())
-                  ).map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => onApplyTemplate(tpl)}
-                      className="w-full text-left rounded-xl border border-slate-200 hover:border-indigo-500 overflow-hidden transition-colors"
-                    >
-                      <div
-                        className="h-24 p-3 flex items-end relative"
-                        style={{ backgroundColor: tpl.pages[0]?.background || '#0F172A' }}
+                  ).map((tpl) => {
+                    const reqTier = getRequiredTierForTemplate(tpl);
+                    const locked = !hasTierAccess(membershipTier, reqTier);
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          if (locked) {
+                            onRequireUpgrade(
+                              reqTier === 'pro'
+                                ? `"${tpl.title}" uses HD video timeline tools and requires Pro ($100/month).`
+                                : `"${tpl.title}" is part of the full template gallery unlocked in Intermediate ($50/month).`,
+                              reqTier === 'pro' ? 'pro' : 'intermediate'
+                            );
+                            return;
+                          }
+                          onApplyTemplate(tpl);
+                        }}
+                        className="w-full text-left rounded-xl border border-slate-200 hover:border-indigo-500 overflow-hidden transition-colors"
                       >
-                        <span className="text-xs font-semibold text-white bg-black/40 px-2 py-0.5 rounded">
-                          {tpl.category}
-                        </span>
-                      </div>
-                      <div className="p-2.5">
-                        <div className="text-xs font-semibold text-slate-900">{tpl.title}</div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
-                          {tpl.width} × {tpl.height} px
+                        <div
+                          className="h-24 p-3 flex items-end justify-between relative"
+                          style={{ backgroundColor: tpl.pages[0]?.background || '#0F172A' }}
+                        >
+                          <span className="text-xs font-semibold text-white bg-black/40 px-2 py-0.5 rounded">
+                            {tpl.category}
+                          </span>
+                          {locked && (
+                            <span className="text-[10px] font-semibold text-amber-100 bg-slate-950/80 border border-amber-400/50 px-2 py-0.5 rounded flex items-center gap-1">
+                              <Lock className="w-3 h-3 text-amber-400" />
+                              {reqTier === 'pro' ? 'Pro' : 'Intermediate'}
+                            </span>
+                          )}
                         </div>
-                      </div>
-                    </button>
-                  ))}
+                        <div className="p-2.5">
+                          <div className="text-xs font-semibold text-slate-900">{tpl.title}</div>
+                          <div className="text-[11px] text-slate-500 tabular-nums">
+                            {tpl.width} × {tpl.height} px
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -732,16 +764,34 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                         ['laptop', 'Laptop'],
                         ['phone', 'Phone'],
                       ] as [ImageFrameShape, string][]
-                    ).map(([fs, lbl]) => (
-                      <button
-                        key={fs}
-                        type="button"
-                        onClick={() => addImageFrame(fs, lbl)}
-                        className="p-2 rounded-lg border border-slate-200 hover:border-indigo-500 bg-sky-50/40 text-[11px] font-medium text-slate-700"
-                      >
-                        {lbl}
-                      </button>
-                    ))}
+                    ).map(([fs, lbl]) => {
+                      const isDeviceFrame = fs === 'laptop' || fs === 'phone';
+                      const locked = isDeviceFrame && !canPro;
+                      return (
+                        <button
+                          key={fs}
+                          type="button"
+                          onClick={() => {
+                            if (locked) {
+                              onRequireUpgrade(
+                                'Device mockup frames (Laptop, Phone, Tablet, Poster) require Pro ($100/month).',
+                                'pro'
+                              );
+                              return;
+                            }
+                            addImageFrame(fs, lbl);
+                          }}
+                          className={`p-2 rounded-lg border text-[11px] font-medium flex items-center justify-center gap-1 ${
+                            locked
+                              ? 'border-slate-200 bg-slate-50 text-slate-400 hover:border-indigo-300'
+                              : 'border-slate-200 hover:border-indigo-500 bg-sky-50/40 text-slate-700'
+                          }`}
+                        >
+                          {locked && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
+                          <span>{lbl}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -773,29 +823,79 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                 </div>
 
                 <div>
-                  <div className="text-xs font-semibold text-slate-700 mb-2">Badges & SVG Icons</div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold text-slate-700">
+                      Vector Packs &amp; SVG Badges
+                    </span>
+                    {!canIntermediate && (
+                      <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                        Intermediate
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-4 gap-2">
                     <button
                       type="button"
-                      onClick={() => addShape('badge-burst', 'Seal Burst')}
-                      className="p-2 rounded-lg border border-slate-200 hover:border-indigo-500 text-[11px] font-medium"
+                      onClick={() => {
+                        if (!canIntermediate) {
+                          onRequireUpgrade(
+                            'Vector packs & SVG badges require Intermediate ($50/month) or Pro ($100/month).',
+                            'intermediate'
+                          );
+                          return;
+                        }
+                        addShape('badge-burst', 'Seal Burst');
+                      }}
+                      className={`p-2 rounded-lg border text-[11px] font-medium flex items-center justify-center gap-1 ${
+                        !canIntermediate
+                          ? 'border-slate-200 bg-slate-50 text-slate-400'
+                          : 'border-slate-200 hover:border-indigo-500'
+                      }`}
                     >
-                      Burst
+                      {!canIntermediate && <Lock className="w-2.5 h-2.5 text-amber-600 shrink-0" />}
+                      <span>Burst</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => addShape('badge-ribbon', 'Ribbon')}
-                      className="p-2 rounded-lg border border-slate-200 hover:border-indigo-500 text-[11px] font-medium"
+                      onClick={() => {
+                        if (!canIntermediate) {
+                          onRequireUpgrade(
+                            'Vector packs & SVG badges require Intermediate ($50/month) or Pro ($100/month).',
+                            'intermediate'
+                          );
+                          return;
+                        }
+                        addShape('badge-ribbon', 'Ribbon');
+                      }}
+                      className={`p-2 rounded-lg border text-[11px] font-medium flex items-center justify-center gap-1 ${
+                        !canIntermediate
+                          ? 'border-slate-200 bg-slate-50 text-slate-400'
+                          : 'border-slate-200 hover:border-indigo-500'
+                      }`}
                     >
-                      Ribbon
+                      {!canIntermediate && <Lock className="w-2.5 h-2.5 text-amber-600 shrink-0" />}
+                      <span>Ribbon</span>
                     </button>
                     {SVG_ICONS.map((ic) => (
                       <button
                         key={ic.name}
                         type="button"
-                        onClick={() => addShape('rect', ic.name, ic.path)}
+                        onClick={() => {
+                          if (!canIntermediate) {
+                            onRequireUpgrade(
+                              'Vector icon packs require Intermediate ($50/month) or Pro ($100/month).',
+                              'intermediate'
+                            );
+                            return;
+                          }
+                          addShape('rect', ic.name, ic.path);
+                        }}
                         title={ic.name}
-                        className="p-2 rounded-lg border border-slate-200 hover:border-indigo-500 flex items-center justify-center"
+                        className={`p-2 rounded-lg border flex items-center justify-center relative ${
+                          !canIntermediate
+                            ? 'border-slate-200 bg-slate-50 opacity-65'
+                            : 'border-slate-200 hover:border-indigo-500'
+                        }`}
                       >
                         <svg viewBox="0 0 24 24" className="w-5 h-5 fill-slate-700">
                           <path d={ic.path} />
@@ -867,6 +967,45 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
             {/* BRAND KIT TAB */}
             {activeTab === 'brand' && activeBrand && (
               <div className="space-y-5">
+                {availableBrandKits.length > 1 && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      Active Brand Kit
+                    </label>
+                    <select
+                      value={activeBrand.id}
+                      onChange={(e) => setSelectedBrandId(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white font-medium text-slate-900"
+                    >
+                      {availableBrandKits.map((bk) => (
+                        <option key={bk.id} value={bk.id}>
+                          {bk.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {!canIntermediate && (
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-2">
+                    <div>
+                      Applying saved brand palettes &amp; typography requires Intermediate ($50/month).
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRequireUpgrade(
+                          'Brand palettes & typography kits require Intermediate ($50/month) or Pro ($100/month).',
+                          'intermediate'
+                        )
+                      }
+                      className="px-2.5 py-1 bg-indigo-600 text-white font-semibold rounded-md"
+                    >
+                      Upgrade ($50/mo)
+                    </button>
+                  </div>
+                )}
+
                 <div>
                   <div className="text-xs font-semibold text-slate-900 mb-2">
                     {activeBrand.name} · Colors
@@ -880,6 +1019,13 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                         key={i}
                         type="button"
                         onClick={() => {
+                          if (!canIntermediate) {
+                            onRequireUpgrade(
+                              'Brand palettes require Intermediate ($50/month) or Pro ($100/month).',
+                              'intermediate'
+                            );
+                            return;
+                          }
                           if (selectedElements.length > 0) {
                             selectedElements.forEach((el) => {
                               onUpdateElement(el.id, (item) => {
@@ -907,14 +1053,21 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                     <button
                       key={role}
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        if (!canIntermediate) {
+                          onRequireUpgrade(
+                            'Brand typography kits require Intermediate ($50/month) or Pro ($100/month).',
+                            'intermediate'
+                          );
+                          return;
+                        }
                         addTextBox(
                           `Brand ${role}`,
                           role === 'heading' ? 72 : role === 'subheading' ? 42 : 28,
                           activeBrand.fonts[role],
                           role !== 'body'
-                        )
-                      }
+                        );
+                      }}
                       className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-indigo-500 text-left"
                     >
                       <div className="text-[11px] uppercase text-slate-400">{role}</div>
@@ -936,15 +1089,22 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                         <button
                           key={i}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (!canIntermediate) {
+                              onRequireUpgrade(
+                                'Brand kit logos require Intermediate ($50/month) or Pro ($100/month).',
+                                'intermediate'
+                              );
+                              return;
+                            }
                             addMediaToCanvas({
                               id: uid('logo'),
                               name: `Brand Logo ${i + 1}`,
                               type: 'image',
                               src: logo,
                               createdAt: Date.now(),
-                            })
-                          }
+                            });
+                          }}
                           className="h-20 rounded-lg border border-slate-200 p-2 bg-checkerboard hover:border-indigo-500"
                         >
                           <img src={logo} alt="Logo" className="w-full h-full object-contain" />
@@ -1317,7 +1477,14 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                 </div>
 
                 <div className="pt-4 border-t border-slate-200 space-y-2">
-                  <div className="font-semibold text-slate-900">Device Mockup Frames</div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-900">Device Mockup Frames</span>
+                    {!canPro && (
+                      <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                        Pro $100/mo
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     {(
                       [
@@ -1330,10 +1497,24 @@ export const LeftRailAndDrawer: React.FC<LeftRailAndDrawerProps> = ({
                       <button
                         key={f}
                         type="button"
-                        onClick={() => addImageFrame(f, lbl)}
-                        className="p-2.5 border border-slate-200 hover:border-indigo-500 rounded-lg font-medium text-slate-700"
+                        onClick={() => {
+                          if (!canPro) {
+                            onRequireUpgrade(
+                              'Device mockup frames (Laptop, Phone, Tablet, Poster) require Pro ($100/month).',
+                              'pro'
+                            );
+                            return;
+                          }
+                          addImageFrame(f, lbl);
+                        }}
+                        className={`p-2.5 border rounded-lg font-medium flex items-center justify-center gap-1 ${
+                          !canPro
+                            ? 'border-slate-200 bg-slate-50 text-slate-400'
+                            : 'border-slate-200 hover:border-indigo-500 text-slate-700'
+                        }`}
                       >
-                        {lbl}
+                        {!canPro && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
+                        <span>{lbl}</span>
                       </button>
                     ))}
                   </div>

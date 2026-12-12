@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Lock, Unlock, X } from 'lucide-react';
-import { ProjectType, UnitType } from '../types/studio';
+import { MembershipTier, ProjectType, UnitType } from '../types/studio';
+import { hasTierAccess } from '../utils/membership';
 
 interface CustomSizeModalProps {
   open: boolean;
+  membershipTier?: MembershipTier;
+  onRequireUpgrade?: (notice: string, suggestedTier: Exclude<MembershipTier, 'starter'>) => void;
   onClose: () => void;
   onCreate: (widthPx: number, heightPx: number, unit: UnitType, type: ProjectType, title: string) => void;
 }
@@ -15,7 +18,13 @@ const UNIT_FACTORS: Record<UnitType, number> = {
   cm: 96 / 2.54,
 };
 
-export const CustomSizeModal: React.FC<CustomSizeModalProps> = ({ open, onClose, onCreate }) => {
+export const CustomSizeModal: React.FC<CustomSizeModalProps> = ({
+  open,
+  membershipTier = 'pro',
+  onRequireUpgrade,
+  onClose,
+  onCreate,
+}) => {
   const [title, setTitle] = useState('Untitled Custom Design');
   const [unit, setUnit] = useState<UnitType>('px');
   const [widthVal, setWidthVal] = useState<number>(1080);
@@ -25,6 +34,9 @@ export const CustomSizeModal: React.FC<CustomSizeModalProps> = ({ open, onClose,
   const [projectType, setProjectType] = useState<ProjectType>('design');
 
   if (!open) return null;
+
+  const canIntermediate = hasTierAccess(membershipTier, 'intermediate');
+  const canPro = hasTierAccess(membershipTier, 'pro');
 
   const handleUnitChange = (nextUnit: UnitType) => {
     const pxW = widthVal * UNIT_FACTORS[unit];
@@ -59,6 +71,19 @@ export const CustomSizeModal: React.FC<CustomSizeModalProps> = ({ open, onClose,
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canIntermediate && onRequireUpgrade) {
+      onClose();
+      onRequireUpgrade(
+        'Custom dimensions require Intermediate ($50/month) or Pro ($100/month).',
+        'intermediate'
+      );
+      return;
+    }
+    if (projectType === 'video' && !canPro && onRequireUpgrade) {
+      onClose();
+      onRequireUpgrade('HD video timeline workspaces require Pro ($100/month).', 'pro');
+      return;
+    }
     const wPx = Math.max(100, Math.min(8000, Math.round(widthVal * UNIT_FACTORS[unit])));
     const hPx = Math.max(100, Math.min(8000, Math.round(heightVal * UNIT_FACTORS[unit])));
     onCreate(wPx, hPx, unit, projectType, title.trim() || 'Custom Design');
@@ -100,29 +125,43 @@ export const CustomSizeModal: React.FC<CustomSizeModalProps> = ({ open, onClose,
                   ['presentation', 'Slides'],
                   ['video', 'Video'],
                 ] as [ProjectType, string][]
-              ).map(([t, label]) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    setProjectType(t);
-                    if (t === 'presentation' || t === 'video') {
-                      setUnit('px');
-                      if (t === 'presentation') {
-                        setWidthVal(1920);
-                        setHeightVal(1080);
+              ).map(([t, label]) => {
+                const videoLocked = t === 'video' && !canPro;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      if (videoLocked && onRequireUpgrade) {
+                        onClose();
+                        onRequireUpgrade(
+                          'HD video timeline workspaces require Pro ($100/month).',
+                          'pro'
+                        );
+                        return;
                       }
-                    }
-                  }}
-                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
-                    projectType === t
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+                      setProjectType(t);
+                      if (t === 'presentation' || t === 'video') {
+                        setUnit('px');
+                        if (t === 'presentation') {
+                          setWidthVal(1920);
+                          setHeightVal(1080);
+                        }
+                      }
+                    }}
+                    className={`py-1.5 text-xs font-medium rounded-md transition-colors flex items-center justify-center gap-1 ${
+                      projectType === t
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : videoLocked
+                          ? 'text-slate-400 hover:text-slate-700'
+                          : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {videoLocked && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -1,5 +1,6 @@
 import { BrandKit, Folder, MembershipState, Project, UploadedAsset } from '../types/studio';
 import { createSeedProjects, DEFAULT_BRAND_KITS, SAMPLE_MEDIA } from '../data/templates';
+import { normalizeMembership } from './membership';
 
 const DB_NAME = 'DesignStudioDB';
 const DB_VERSION = 1;
@@ -10,6 +11,7 @@ export const DEFAULT_MEMBERSHIP: MembershipState = {
   pendingTier: null,
   paymentSubmittedAt: null,
   activatedAt: null,
+  expiresAt: null,
 };
 
 export interface StudioWorkspaceData {
@@ -71,7 +73,7 @@ export async function loadWorkspace(): Promise<StudioWorkspaceData> {
           folders: data.folders || [],
           brandKits: data.brandKits?.length ? data.brandKits : DEFAULT_BRAND_KITS,
           uploads: data.uploads?.length ? data.uploads : SAMPLE_MEDIA,
-          membership: data.membership || { ...DEFAULT_MEMBERSHIP },
+          membership: normalizeMembership(data.membership),
         };
       }
     } catch {
@@ -86,7 +88,7 @@ export async function loadWorkspace(): Promise<StudioWorkspaceData> {
       if (parsed && Array.isArray(parsed.projects)) {
         return {
           ...parsed,
-          membership: parsed.membership || { ...DEFAULT_MEMBERSHIP },
+          membership: normalizeMembership(parsed.membership),
         };
       }
     }

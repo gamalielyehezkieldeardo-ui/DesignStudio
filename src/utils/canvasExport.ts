@@ -611,42 +611,90 @@ export async function exportJpg(
   );
 }
 
-export async function exportPdf(project: Project, docElement?: HTMLElement | null) {
+export interface PdfExportOptions {
+  printReady?: boolean;
+  cropMarks?: boolean;
+}
+
+export async function exportPdf(
+  project: Project,
+  docElement?: HTMLElement | null,
+  options?: PdfExportOptions
+) {
+  const printScale = options?.printReady ? 3 : 1;
+
   if (project.type === 'doc' && docElement) {
     const captured = await html2canvas(docElement, {
-      scale: 2,
+      scale: options?.printReady ? 3 : 2,
       backgroundColor: '#FFFFFF',
       useCORS: true,
     });
+    const divisor = options?.printReady ? 3 : 2;
     const imgData = captured.toDataURL('image/png');
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'px',
-      format: [captured.width / 2, captured.height / 2],
+      format: [captured.width / divisor, captured.height / divisor],
     });
-    pdf.addImage(imgData, 'PNG', 0, 0, captured.width / 2, captured.height / 2);
-    pdf.save(`${project.title || 'document'}.pdf`);
+    pdf.addImage(imgData, 'PNG', 0, 0, captured.width / divisor, captured.height / divisor);
+    pdf.save(`${project.title || 'document'}${options?.printReady ? '-print-ready' : ''}.pdf`);
     return;
   }
 
-  const orientation = project.width >= project.height ? 'landscape' : 'portrait';
+  const bleedPx = options?.printReady && options?.cropMarks ? 36 : 0;
+  const pageW = project.width + bleedPx * 2;
+  const pageH = project.height + bleedPx * 2;
+  const orientation = pageW >= pageH ? 'landscape' : 'portrait';
+
   const pdf = new jsPDF({
     orientation,
     unit: 'px',
-    format: [project.width, project.height],
+    format: [pageW, pageH],
     hotfixes: ['px_scaling'],
   });
 
   for (let i = 0; i < project.pages.length; i++) {
     const page = project.pages[i];
     if (i > 0) {
-      pdf.addPage([project.width, project.height], orientation);
+      pdf.addPage([pageW, pageH], orientation);
     }
-    const canvas = await renderPageToCanvas(page, project.width, project.height, { scale: 1 });
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-    pdf.addImage(dataUrl, 'JPEG', 0, 0, project.width, project.height);
+    const canvas = await renderPageToCanvas(page, project.width, project.height, {
+      scale: printScale,
+    });
+    if (options?.printReady) {
+      const dataUrl = canvas.toDataURL('image/png');
+      pdf.addImage(dataUrl, 'PNG', bleedPx, bleedPx, project.width, project.height);
+    } else {
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      pdf.addImage(dataUrl, 'JPEG', bleedPx, bleedPx, project.width, project.height);
+    }
+
+    if (bleedPx > 0) {
+      // Draw crisp trim & crop marks around the bleed margin
+      pdf.setDrawColor(15, 23, 42);
+      pdf.setLineWidth(1);
+      const mark = 18;
+      const gap = 6;
+      const x1 = bleedPx;
+      const y1 = bleedPx;
+      const x2 = bleedPx + project.width;
+      const y2 = bleedPx + project.height;
+
+      // Top-left
+      pdf.line(x1 - gap - mark, y1, x1 - gap, y1);
+      pdf.line(x1, y1 - gap - mark, x1, y1 - gap);
+      // Top-right
+      pdf.line(x2 + gap, y1, x2 + gap + mark, y1);
+      pdf.line(x2, y1 - gap - mark, x2, y1 - gap);
+      // Bottom-left
+      pdf.line(x1 - gap - mark, y2, x1 - gap, y2);
+      pdf.line(x1, y2 + gap, x1, y2 + gap + mark);
+      // Bottom-right
+      pdf.line(x2 + gap, y2, x2 + gap + mark, y2);
+      pdf.line(x2, y2 + gap, x2, y2 + gap + mark);
+    }
   }
-  pdf.save(`${project.title || 'design'}.pdf`);
+  pdf.save(`${project.title || 'design'}${options?.printReady ? '-print-ready' : ''}.pdf`);
 }
 
 function escapeXml(str: string): string {
@@ -699,8 +747,8 @@ export async function exportVideoWebM(
   audioTracks: AudioTrackItem[],
   onProgress: (pct: number) => void
 ): Promise<void> {
-  // Render at crisp 1280px max dimension for reliable browser MediaRecorder encoding
-  const scale = Math.min(1, 1280 / Math.max(project.width, project.height));
+  // Render up to Full HD 1920px max dimension for HD timeline exports
+  const scale = Math.min(1, 1920 / Math.max(project.width, project.height));
   const outW = Math.round(project.width * scale);
   const outH = Math.round(project.height * scale);
 
@@ -742,7 +790,7 @@ export async function exportVideoWebM(
     ? 'video/webm;codecs=vp9'
     : 'video/webm';
 
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_500_000 });
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
