@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  body {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Outfit", "Plus Jakarta Sans", sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Transparency checkerboard */
+.bg-checkerboard {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* Whiteboard dot grid */
+.bg-whiteboard-dots {
+  background-color: #f8fafc;
+  background-image: radial-gradient(#cbd5e1 1.25px, transparent 1.25px);
+}
+
+/* Clean slim scrollbars */
+.ds-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ds-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ds-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.ds-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}
+
+/* Element Entrance & Emphasis Keyframes */
+@keyframes dsFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dsRiseIn {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes dsPanIn {
+  from { opacity: 0; transform: translateX(-36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes dsPopIn {
+  0% { opacity: 0; transform: scale(0.72); }
+  75% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes dsWipeIn {
+  from { clip-path: inset(0 100% 0 0); opacity: 0.4; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+@keyframes dsTypewriter {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes dsBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+/* Slide Transitions */
+@keyframes dsSlideTransition {
+  from { opacity: 0; transform: translateX(40px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes dsZoomTransition {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.anim-fade { animation: dsFadeIn var(--anim-dur, 0.6s) cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-rise { animation: dsRiseIn var(--anim-dur, 0.6s) cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-pan { animation: dsPanIn var(--anim-dur, 0.6s) cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-pop { animation: dsPopIn var(--anim-dur, 0.55s) cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-wipe { animation: dsWipeIn var(--anim-dur, 0.65s) cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-typewriter { animation: dsTypewriter var(--anim-dur, 0.9s) steps(24, end) both; }
+.anim-breathe { animation: dsBreathe 2.8s ease-in-out infinite; }
+
+.trans-fade { animation: dsFadeIn 0.4s ease-out both; }
+.trans-slide { animation: dsSlideTransition 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.trans-zoom { animation: dsZoomTransition 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.trans-wipe { animation: dsWipeIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
